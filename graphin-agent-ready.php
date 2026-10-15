@@ -1,0 +1,429 @@
+<?php
+/**
+ * Plugin Name: Graph'in Agent-Ready
+ * Plugin URI:  https://graph-in.fr/
+ * Description: Optimise un site WordPress pour les agents IA (Claude, ChatGPT, Perplexity, Cursor…). Génère DOM nettoyé, Markdown, llms.txt, Schema.org et endpoints MCP/WebMCP.
+ * Version:     0.2.15
+ * Author:      Graph'in
+ * License:     GPLv2 or later
+ * Text Domain: graphin-agent-ready
+ */
+
+if ( ! defined( 'ABSPATH' ) ) {
+    exit;
+}
+
+define( 'GRAPHIN_AR_VERSION', '0.2.15' );
+define( 'GRAPHIN_AR_PATH', plugin_dir_path( __FILE__ ) );
+define( 'GRAPHIN_AR_URL', plugin_dir_url( __FILE__ ) );
+define( 'GRAPHIN_AR_REST_NS', 'graphin/v1' );
+
+/**
+ * Bootstrap minimal : on charge les classes coeur,
+ * puis chaque module se charge tout seul si activé dans les options.
+ */
+function graphin_ar_bootstrap() {
+
+    // Coeur
+    require_once GRAPHIN_AR_PATH . 'includes/class-content-cleaner.php';
+    require_once GRAPHIN_AR_PATH . 'includes/class-semantic-extractor.php';
+    require_once GRAPHIN_AR_PATH . 'includes/class-cache-manager.php';
+    require_once GRAPHIN_AR_PATH . 'includes/class-rest-controller.php';
+
+    // Modules
+    require_once GRAPHIN_AR_PATH . 'modules/module-agent-dom.php';
+    require_once GRAPHIN_AR_PATH . 'modules/module-markdown.php';
+    require_once GRAPHIN_AR_PATH . 'modules/module-llms-txt.php';
+    require_once GRAPHIN_AR_PATH . 'modules/module-schema.php';
+    require_once GRAPHIN_AR_PATH . 'modules/module-mcp.php';
+    require_once GRAPHIN_AR_PATH . 'modules/module-robots.php';
+    require_once GRAPHIN_AR_PATH . 'modules/module-wellknown.php';
+    require_once GRAPHIN_AR_PATH . 'modules/module-webmcp.php';
+    require_once GRAPHIN_AR_PATH . 'modules/module-auth-discovery.php';
+
+    // Admin
+    if ( is_admin() ) {
+        require_once GRAPHIN_AR_PATH . 'admin/settings-page.php';
+    }
+
+    // Cache : invalidation à chaque save_post
+    add_action( 'save_post', array( 'Graphin_AR_Cache_Manager', 'invalidate_post' ), 10, 1 );
+    add_action( 'deleted_post', array( 'Graphin_AR_Cache_Manager', 'invalidate_post' ), 10, 1 );
+
+    // Init des modules selon options
+    $opts = graphin_ar_get_options();
+
+    if ( ! empty( $opts['enable_agent_dom'] ) )  Graphin_AR_Module_Agent_DOM::init();
+    if ( ! empty( $opts['enable_markdown'] ) )   Graphin_AR_Module_Markdown::init();
+    if ( ! empty( $opts['enable_llms_txt'] ) )   Graphin_AR_Module_LLMS_Txt::init();
+    if ( ! empty( $opts['enable_schema'] ) )     Graphin_AR_Module_Schema::init();
+    if ( ! empty( $opts['enable_mcp'] ) )        Graphin_AR_Module_MCP::init();
+    if ( ! empty( $opts['enable_robots'] ) )     Graphin_AR_Module_Robots::init();
+    if ( ! empty( $opts['enable_wellknown'] ) )  Graphin_AR_Module_WellKnown::init();
+    if ( ! empty( $opts['enable_webmcp'] ) )     Graphin_AR_Module_WebMCP::init();
+    // Auth Discovery est toujours actif (pas de toggle — ces endpoints sont attendus par défaut)
+    Graphin_AR_Module_Auth_Discovery::init();
+}
+add_action( 'plugins_loaded', 'graphin_ar_bootstrap' );
+
+/**
+ * Options par défaut (activées) — récupération via une fonction helper unique.
+ */
+function graphin_ar_get_options() {
+    $defaults = array(
+        'enable_agent_dom' => 1,
+        'enable_markdown'  => 1,
+        'enable_llms_txt'  => 1,
+        'enable_schema'    => 1,
+        'enable_mcp'       => 1,
+        'enable_robots'    => 1,
+        'enable_wellknown' => 1,
+        'enable_webmcp'    => 1,
+        // Métadonnées site (Schema.org)
+        'org_name'         => '',
+        'org_logo'         => '',
+        'org_address'      => '',
+        'org_phone'        => '',
+        // Anti-conflit Yoast / Rank Math
+        'schema_complement_mode' => 1,
+        // Limites
+        'llms_max_items'   => 50,
+        'daily_quota'      => 5000,
+        // Token MCP (V1.1 : on stocke le hash, pas le clair)
+        'mcp_token_hash'   => '',
+        'mcp_token_hint'   => '', // 4 derniers caractères, pour rappel admin
+        // V1.1 : sécurité
+        'trust_proxy'      => 0,  // À activer si Cloudflare ou load balancer
+        'enable_log'       => 0,  // Log opt-in
+    );
+    $stored = get_option( 'graphin_ar_options', array() );
+    return wp_parse_args( $stored, $defaults );
+}
+
+/**
+ * Activation : régénération des permaliens + injection .htaccess
+ */
+register_activation_hook( __FILE__, function() {
+    add_option( 'graphin_ar_options', array(), '', false );
+    // Vider OPcache pour forcer la recompilation des modules (évite de servir
+    // l'ancien bytecode après une mise à jour sur hébergement mutualisé)
+    if ( function_exists( 'opcache_reset' ) ) {
+        @opcache_reset();
+    }
+    graphin_ar_insert_htaccess();
+    graphin_ar_insert_robots_txt();
+    graphin_ar_generate_signing_keys();
+    add_action( 'init', function() {
+        // Créer le fichier physique auth.md dès l'activation
+        Graphin_AR_Module_Auth_Discovery::ensure_auth_md_file();
+        flush_rewrite_rules();
+    }, 999 );
+} );
+
+register_deactivation_hook( __FILE__, function() {
+    graphin_ar_remove_htaccess();
+    graphin_ar_remove_robots_txt();
+    // Supprimer le fichier physique auth.md créé par le module
+    Graphin_AR_Module_Auth_Discovery::delete_auth_md_file();
+    flush_rewrite_rules();
+} );
+
+add_action( 'plugins_loaded', function() {
+    $stored_version = get_option( 'graphin_ar_version', '0' );
+    if ( $stored_version !== GRAPHIN_AR_VERSION ) {
+        update_option( 'graphin_ar_version', GRAPHIN_AR_VERSION );
+        // Nouvelle version détectée → vider OPcache pour recompiler les modules
+        if ( function_exists( 'opcache_reset' ) ) {
+            @opcache_reset();
+        }
+        graphin_ar_insert_htaccess();
+        graphin_ar_insert_robots_txt();
+        graphin_ar_generate_signing_keys();
+        add_action( 'init', function() {
+            flush_rewrite_rules();
+        }, 999 );
+    }
+}, 1 );
+
+/**
+ * Insère le bloc Link headers dans le .htaccess via l'API WordPress.
+ *
+ * Utilise insert_with_markers() qui gère proprement les mises à jour
+ * répétées sans jamais dupliquer le bloc. Complètement réversible.
+ *
+ * Les headers sont émis au niveau Apache (mod_headers), ce qui permet
+ * de traverser les CDN/proxies (Cloudflare, 10Web) qui filtrent les
+ * headers PHP — sans aucune intervention manuelle de l'utilisateur.
+ */
+function graphin_ar_insert_htaccess() {
+    if ( ! function_exists( 'insert_with_markers' ) ) {
+        require_once ABSPATH . 'wp-admin/includes/misc.php';
+    }
+
+    $htaccess = get_home_path() . '.htaccess';
+    if ( ! file_exists( $htaccess ) ) return;
+
+    $mcp_path = '/wp-json/' . GRAPHIN_AR_REST_NS . '/mcp/manifest';
+
+    // Apache uniquement (OVH cluster023)
+    $ifmodule_open  = '<IfModule mod_headers.c>';
+    $ifmodule_close = '</IfModule>';
+
+    // V0.2.8 : pas de RewriteRule auth.md ici — auth.md est un fichier physique
+    // généré par Graphin_AR_Module_Auth_Discovery::ensure_auth_md_file()
+    // Seuls les Link headers sont injectés via mod_headers
+    $lines = array(
+        $ifmodule_open,
+        '  Header always add Link "</.well-known/api-catalog>; rel=api-catalog"',
+        '  Header always add Link "</.well-known/mcp/server-card.json>; rel=mcp-server"',
+        '  Header always add Link "</.well-known/agent-skills/index.json>; rel=agent-skills"',
+        '  Header always add Link "<' . $mcp_path . '>; rel=service-doc"',
+        '  Header always add Link "</llms.txt>; rel=llms"',
+        '  Header always add Link "</.well-known/openid-configuration>; rel=openid-configuration"',
+        '  Header always add Link "</.well-known/oauth-protected-resource>; rel=oauth-protected-resource"',
+        '  Header always add Link "</.well-known/oauth-authorization-server>; rel=authorization-server"',
+        $ifmodule_close,
+    );
+
+    // insert_with_markers : API WordPress native, fiable, jamais de corruption.
+    // Le placement après # BEGIN WordPress n'est pas un problème : les Link
+    // headers mod_headers s'appliquent globalement quel que soit l'ordre.
+    insert_with_markers( $htaccess, 'Graph\'in Agent-Ready', $lines );
+}
+
+/**
+ * Supprime proprement le bloc Graph'in du .htaccess à la désactivation.
+ */
+function graphin_ar_remove_htaccess() {
+    if ( ! function_exists( 'insert_with_markers' ) ) {
+        require_once ABSPATH . 'wp-admin/includes/misc.php';
+    }
+    $htaccess = get_home_path() . '.htaccess';
+    if ( ! file_exists( $htaccess ) ) return;
+    insert_with_markers( $htaccess, 'Graph\'in Agent-Ready', array() );
+}
+
+/**
+ * Insère ou met à jour le bloc Graph'in dans robots.txt.
+ *
+ * Utilise insert_with_markers() comme pour le .htaccess. Le fichier robots.txt
+ * est créé s'il n'existe pas. Le bloc est inséré après les règles WordPress/Yoast
+ * existantes, sans rien supprimer.
+ *
+ * Contient :
+ *  - Content-Signal (IETF / Directive UE 2019/790)
+ *  - Allow explicite pour 18 crawlers IA légitimes
+ *  - Sitemaps llms.txt et llms-full.txt
+ */
+function graphin_ar_insert_robots_txt() {
+    if ( ! function_exists( 'insert_with_markers' ) ) {
+        require_once ABSPATH . 'wp-admin/includes/misc.php';
+    }
+
+    $robots = get_home_path() . 'robots.txt';
+
+    // Si le fichier n'existe pas, on le crée avec le contenu de base WordPress
+    if ( ! file_exists( $robots ) ) {
+        $base = "User-agent: *\nDisallow: /wp-admin/\nAllow: /wp-admin/admin-ajax.php\n";
+        file_put_contents( $robots, $base );
+    }
+
+    // Commentaire légal Content-Signal (format officiel Cloudflare/IETF)
+    $legal_notice = array(
+        '# As a condition of accessing this website, you agree to abide by the',
+        '# following content signals:',
+        '# (a) content-signal = yes : collection autorisee pour cet usage',
+        '# (b) content-signal = no : collection non autorisee pour cet usage',
+        '# search: indexation et resultats de recherche',
+        '# ai-input: utilisation en temps reel par des modeles IA (RAG, grounding)',
+        '# ai-train: entrainement ou fine-tuning de modeles IA',
+        '# TOUTE RESTRICTION VIA CONTENT-SIGNAL CONSTITUE UNE RESERVATION EXPRESSE',
+        '# DE DROITS AU TITRE DE L\'ARTICLE 4 DE LA DIRECTIVE UE 2019/790.',
+        '',
+        'Content-Signal: search=yes, ai-input=yes, ai-train=no',
+        '',
+        '# Crawlers IA legitimes',
+        'User-agent: GPTBot',
+        'Allow: /',
+        '',
+        'User-agent: ChatGPT-User',
+        'Allow: /',
+        '',
+        'User-agent: OAI-SearchBot',
+        'Allow: /',
+        '',
+        'User-agent: ClaudeBot',
+        'Allow: /',
+        '',
+        'User-agent: Claude-Web',
+        'Allow: /',
+        '',
+        'User-agent: Claude-User',
+        'Allow: /',
+        '',
+        'User-agent: PerplexityBot',
+        'Allow: /',
+        '',
+        'User-agent: Perplexity-User',
+        'Allow: /',
+        '',
+        'User-agent: Google-Extended',
+        'Allow: /',
+        '',
+        'User-agent: GoogleOther',
+        'Allow: /',
+        '',
+        'User-agent: Applebot',
+        'Allow: /',
+        '',
+        'User-agent: Applebot-Extended',
+        'Allow: /',
+        '',
+        'User-agent: CCBot',
+        'Allow: /',
+        '',
+        'User-agent: cohere-ai',
+        'Allow: /',
+        '',
+        'User-agent: Bytespider',
+        'Allow: /',
+        '',
+        'User-agent: Diffbot',
+        'Allow: /',
+        '',
+        'User-agent: Amazonbot',
+        'Allow: /',
+        '',
+        'User-agent: meta-externalagent',
+        'Allow: /',
+        '',
+        '# Documents pour agents IA',
+        'Sitemap: ' . home_url( '/llms.txt' ),
+        'Sitemap: ' . home_url( '/llms-full.txt' ),
+    );
+
+    insert_with_markers( $robots, 'Graph\'in Agent-Ready', $legal_notice );
+}
+
+/**
+ * Supprime proprement le bloc Graph'in du robots.txt à la désactivation.
+ */
+function graphin_ar_remove_robots_txt() {
+    if ( ! function_exists( 'insert_with_markers' ) ) {
+        require_once ABSPATH . 'wp-admin/includes/misc.php';
+    }
+    $robots = get_home_path() . 'robots.txt';
+    if ( ! file_exists( $robots ) ) return;
+    insert_with_markers( $robots, 'Graph\'in Agent-Ready', array() );
+}
+
+/**
+ * Génère une paire de clés RSA pour la signature RFC 9421 (Web Bot Auth).
+ *
+ * La clé privée est stockée en BDD (chiffrée via wp_hash). La clé publique
+ * est publiée via le module .well-known/ à l'adresse :
+ *   /.well-known/http-message-signatures-directory
+ *
+ * Cela permet à des bots de vérifier que les requêtes signées proviennent
+ * bien de ce site, conformément à RFC 9421 (HTTP Message Signatures).
+ *
+ * Ne génère de nouvelles clés que si aucune n'existe déjà.
+ * Compatible PHP 7.4+ via openssl_pkey_new() standard.
+ */
+function graphin_ar_generate_signing_keys() {
+    // Ne régénère pas si des clés existent déjà
+    if ( get_option( 'graphin_ar_jwks_public' ) ) return;
+
+    // Vérifier que l'extension OpenSSL est disponible
+    if ( ! function_exists( 'openssl_pkey_new' ) ) return;
+
+    $config = array(
+        'digest_alg'       => 'sha256',
+        'private_key_bits' => 2048,
+        'private_key_type' => OPENSSL_KEYTYPE_RSA,
+    );
+
+    $key_resource = openssl_pkey_new( $config );
+    if ( ! $key_resource ) return;
+
+    // Extraire la clé privée (PEM)
+    openssl_pkey_export( $key_resource, $private_key_pem );
+
+    // Extraire la clé publique
+    $key_details = openssl_pkey_get_details( $key_resource );
+    if ( ! $key_details ) return;
+
+    // Construire le JWKS (JSON Web Key Set) avec la clé publique
+    // Format RSA public key → JWK
+    $n = rtrim( strtr( base64_encode( $key_details['rsa']['n'] ), '+/', '-_' ), '=' );
+    $e = rtrim( strtr( base64_encode( $key_details['rsa']['e'] ), '+/', '-_' ), '=' );
+
+    $jwks = array(
+        'keys' => array(
+            array(
+                'kty' => 'RSA',
+                'use' => 'sig',
+                'alg' => 'RS256',
+                'kid' => 'graphin-ar-' . substr( md5( $n ), 0, 8 ),
+                'n'   => $n,
+                'e'   => $e,
+            ),
+        ),
+    );
+
+    // Stocker la clé publique (JWKS JSON) — publique, pas besoin de chiffrement
+    update_option( 'graphin_ar_jwks_public', wp_json_encode( $jwks ), false );
+
+    // Stocker la clé privée (PEM) chiffrée en AES-256-GCM.
+    // La clé de chiffrement est dérivée des sels WordPress (wp-config.php),
+    // qui ne sont PAS en base de données → si la BDD fuit seule, la clé privée
+    // reste illisible sans l'accès au système de fichiers (wp-config.php).
+    $encrypted = graphin_ar_encrypt_secret( $private_key_pem );
+    if ( $encrypted !== false ) {
+        update_option( 'graphin_ar_private_key', $encrypted, false );
+    }
+}
+
+/**
+ * Chiffre un secret en AES-256-GCM avec une clé dérivée des sels WordPress.
+ *
+ * Le matériel de clé provient de AUTH_KEY + SECURE_AUTH_KEY (définis dans
+ * wp-config.php, hors base de données). Retourne une chaîne base64 contenant
+ * IV + tag + ciphertext, ou false si OpenSSL n'est pas disponible.
+ */
+function graphin_ar_encrypt_secret( $plaintext ) {
+    if ( ! function_exists( 'openssl_encrypt' ) ) return false;
+
+    $key = hash( 'sha256', wp_salt( 'auth' ) . wp_salt( 'secure_auth' ), true );
+    $iv  = openssl_random_pseudo_bytes( 12 ); // 96 bits pour GCM
+    $tag = '';
+
+    $ciphertext = openssl_encrypt(
+        $plaintext, 'aes-256-gcm', $key, OPENSSL_RAW_DATA, $iv, $tag
+    );
+    if ( $ciphertext === false ) return false;
+
+    // Format : base64( iv (12) + tag (16) + ciphertext )
+    return base64_encode( $iv . $tag . $ciphertext );
+}
+
+/**
+ * Déchiffre un secret chiffré par graphin_ar_encrypt_secret().
+ * Retourne le plaintext, ou false en cas d'échec.
+ */
+function graphin_ar_decrypt_secret( $encoded ) {
+    if ( ! function_exists( 'openssl_decrypt' ) ) return false;
+
+    $raw = base64_decode( $encoded, true );
+    if ( $raw === false || strlen( $raw ) < 28 ) return false;
+
+    $key        = hash( 'sha256', wp_salt( 'auth' ) . wp_salt( 'secure_auth' ), true );
+    $iv         = substr( $raw, 0, 12 );
+    $tag        = substr( $raw, 12, 16 );
+    $ciphertext = substr( $raw, 28 );
+
+    return openssl_decrypt(
+        $ciphertext, 'aes-256-gcm', $key, OPENSSL_RAW_DATA, $iv, $tag
+    );
+}
+

@@ -1,0 +1,367 @@
+<?php
+/**
+ * Module Schema.org — V1.2
+ *
+ * Évolution majeure : détection RUNTIME des JSON-LD déjà émis par d'autres plugins.
+ *
+ * Principe :
+ *   1. On hook get_header (très tôt) pour démarrer un buffer de sortie
+ *   2. On hook wp_head priorité 9999 (juste avant </head>) pour finaliser
+ *   3. On parse le HTML capturé pour extraire les @type JSON-LD déjà présents
+ *   4. On n'injecte QUE les types absents — agnostique du plugin SEO source
+ *
+ * Cette approche fonctionne avec : Yoast, Rank Math, AIOSEO, Schema Pro, SEOPress,
+ * Slim SEO, schémas en dur dans le thème, ou n'importe quel plugin futur.
+ *
+ * Le mode "complément" devient le mode par défaut et ne nécessite plus de détection
+ * de plugin par classe ou constante (qui était fragile).
+ */
+class Graphin_AR_Module_Schema {
+
+    /**
+     * Cache des @type JSON-LD trouvés dans la sortie courante.
+     * Reset à chaque nouvelle requête (statique de classe = scope par requête PHP).
+     */
+    private static $existing_types = null;
+
+    public static function init() {
+        // V1.2 : on capture la sortie wp_head dès le début (priorité 1)
+        // pour pouvoir lire ce que Yoast / Rank Math / AIOSEO émettent à priorité 10
+        add_action( 'wp_head', array( __CLASS__, 'start_buffer' ), 1 );
+        // Notre injection arrive après tout le monde (priorité 99)
+        add_action( 'wp_head', array( __CLASS__, 'output' ), 99 );
+    }
+
+    /**
+     * Démarre un buffer de sortie au tout début de wp_head.
+     * Le buffer est "transparent" : on lit son contenu sans le purger,
+     * et le HTML capturé continue de s'afficher normalement.
+     */
+    public static function start_buffer() {
+        if ( is_admin() || is_feed() || is_robots() ) return;
+        ob_start();
+    }
+
+    public static function output() {
+        if ( is_admin() || is_feed() || is_robots() ) return;
+
+        // V1.2 : récupérer le contenu du buffer démarré à start_buffer
+        // ob_get_clean() : récupère + ferme le buffer + on réémet le contenu pour ne rien casser
+        $head_so_far = '';
+        if ( ob_get_level() > 0 ) {
+            $head_so_far = ob_get_clean();
+            // On réémet immédiatement ce que les autres plugins ont produit
+            echo $head_so_far;
+        }
+
+        $opts = graphin_ar_get_options();
+        $complement = ! empty( $opts['schema_complement_mode'] );
+
+        // Détection runtime des @type JSON-LD déjà présents dans head_so_far
+        $existing = self::extract_types_from_html( $head_so_far );
+
+        $blocks = array();
+
+        // 1. Organization — site-wide
+        if ( ! $complement || ! self::type_exists( 'Organization', $existing ) ) {
+            $org = self::organization( $opts );
+            if ( $org ) $blocks[] = $org;
+        }
+
+        // 2. WebSite (homepage uniquement)
+        if ( is_front_page() && ( ! $complement || ! self::type_exists( 'WebSite', $existing ) ) ) {
+            $blocks[] = self::website();
+        }
+
+        // 3. Singular content
+        if ( is_singular() ) {
+            $post = get_queried_object();
+            if ( $post instanceof WP_Post ) {
+                $data = Graphin_AR_Semantic_Extractor::extract( $post );
+                if ( $data ) {
+
+                    if ( $post->post_type === 'product' && ! empty( $data['product'] ) ) {
+                        if ( ! $complement || ! self::type_exists( 'Product', $existing ) ) {
+                            $blocks[] = self::product( $data );
+                        }
+                    } elseif ( $post->post_type === 'page' ) {
+                        if ( ! $complement || ! self::type_exists( 'WebPage', $existing ) ) {
+                            $blocks[] = self::webpage( $data );
+                        }
+                    } else {
+                        // Article et types similaires
+                        if ( ! $complement || ! self::any_type_exists( array( 'Article', 'NewsArticle', 'BlogPosting' ), $existing ) ) {
+                            $blocks[] = self::article( $data );
+                        }
+                    }
+
+                    // FAQPage : ajout systématique si détecté ET non déjà présent
+                    // (la plupart des plugins SEO ne le font que sur leurs propres blocs FAQ)
+                    if ( ! empty( $data['faq'] ) && ! self::type_exists( 'FAQPage', $existing ) ) {
+                        $blocks[] = self::faqpage( $data['faq'] );
+                    }
+                }
+            }
+        }
+
+        // 4. LocalBusiness sur l'accueil si adresse renseignée
+        if ( ! empty( $opts['org_address'] ) && is_front_page()
+             && ( ! $complement || ! self::any_type_exists( self::local_business_types(), $existing ) ) ) {
+            $blocks[] = self::local_business( $opts );
+        }
+
+        if ( empty( $blocks ) ) return;
+
+        echo "\n<!-- Graph'in Agent-Ready : Schema.org (complément) -->\n";
+        foreach ( $blocks as $b ) {
+            echo '<script type="application/ld+json">' . "\n";
+            echo wp_json_encode( $b, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_PRETTY_PRINT );
+            echo "\n</script>\n";
+        }
+    }
+
+    /**
+     * Extrait tous les @type JSON-LD trouvés dans une chaine HTML.
+     *
+     * @param string $html  Le HTML déjà émis par les plugins amont.
+     * @return array        Liste des @type rencontrés (déduplication).
+     */
+    private static function extract_types_from_html( $html ) {
+        if ( empty( $html ) ) return array();
+
+        $types = array();
+
+        // Extraire tous les blocs <script type="application/ld+json">…</script>
+        if ( preg_match_all(
+            '#<script[^>]+type=["\']application/ld\+json["\'][^>]*>(.*?)</script>#is',
+            $html,
+            $matches
+        ) ) {
+            foreach ( $matches[1] as $json_text ) {
+                $decoded = json_decode( trim( $json_text ), true );
+                if ( $decoded === null ) continue;
+                self::collect_types( $decoded, $types );
+            }
+        }
+
+        return array_unique( $types );
+    }
+
+    /**
+     * Walker récursif : trouve tous les @type dans une structure JSON-LD,
+     * y compris dans les @graph et les sous-objets imbriqués.
+     */
+    private static function collect_types( $data, &$types ) {
+        if ( ! is_array( $data ) ) return;
+
+        // @type peut être une string OU un tableau (cas multi-typing JSON-LD)
+        if ( isset( $data['@type'] ) ) {
+            if ( is_string( $data['@type'] ) ) {
+                $types[] = $data['@type'];
+            } elseif ( is_array( $data['@type'] ) ) {
+                foreach ( $data['@type'] as $t ) {
+                    if ( is_string( $t ) ) $types[] = $t;
+                }
+            }
+        }
+
+        // @graph : tableau d'entités, chacune avec son propre @type
+        if ( isset( $data['@graph'] ) && is_array( $data['@graph'] ) ) {
+            foreach ( $data['@graph'] as $entity ) {
+                self::collect_types( $entity, $types );
+            }
+        }
+
+        // Récursion sur les sous-objets (mainEntity, author, publisher, etc.)
+        foreach ( $data as $key => $value ) {
+            if ( $key === '@type' || $key === '@graph' ) continue;
+            if ( is_array( $value ) ) {
+                self::collect_types( $value, $types );
+            }
+        }
+    }
+
+    /**
+     * Vérifie qu'un type est déjà présent (comparaison case-insensitive et tolérante
+     * aux préfixes namespacés type "schema:Organization").
+     */
+    private static function type_exists( $needle, $haystack ) {
+        $needle_lc = strtolower( $needle );
+        foreach ( $haystack as $found ) {
+            $found_lc = strtolower( $found );
+            // Match direct ou avec préfixe (schema:Organization, http://schema.org/Organization)
+            if ( $found_lc === $needle_lc
+              || substr( $found_lc, -strlen( ':' . $needle_lc ) ) === ':' . $needle_lc
+              || substr( $found_lc, -strlen( '/' . $needle_lc ) ) === '/' . $needle_lc ) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static function any_type_exists( $needles, $haystack ) {
+        foreach ( $needles as $n ) {
+            if ( self::type_exists( $n, $haystack ) ) return true;
+        }
+        return false;
+    }
+
+    /**
+     * LocalBusiness a une vingtaine de sous-types. Si l'un est présent, on s'abstient.
+     */
+    private static function local_business_types() {
+        return array(
+            'LocalBusiness', 'Restaurant', 'Store', 'ProfessionalService',
+            'AutoDealer', 'BankOrCreditUnion', 'Dentist', 'Hotel', 'Hospital',
+            'LegalService', 'Library', 'MovieTheater', 'Physician',
+            'RealEstateAgent', 'TravelAgency', 'AnimalShelter', 'AutomotiveBusiness',
+        );
+    }
+
+    /* -------------------- Schémas individuels (inchangés) -------------------- */
+
+    private static function organization( $opts ) {
+        $name = ! empty( $opts['org_name'] ) ? $opts['org_name'] : get_bloginfo( 'name' );
+        if ( empty( $name ) ) return null;
+        $out = array(
+            '@context' => 'https://schema.org',
+            '@type'    => 'Organization',
+            'name'     => $name,
+            'url'      => home_url( '/' ),
+        );
+        if ( ! empty( $opts['org_logo'] ) ) {
+            $out['logo'] = $opts['org_logo'];
+        } else {
+            $custom_logo = get_theme_mod( 'custom_logo' );
+            if ( $custom_logo ) {
+                $img = wp_get_attachment_image_src( $custom_logo, 'full' );
+                if ( $img ) $out['logo'] = $img[0];
+            }
+        }
+        if ( ! empty( $opts['org_phone'] ) ) {
+            $out['contactPoint'] = array(
+                '@type' => 'ContactPoint',
+                'telephone' => $opts['org_phone'],
+                'contactType' => 'customer service',
+            );
+        }
+        return $out;
+    }
+
+    private static function website() {
+        return array(
+            '@context' => 'https://schema.org',
+            '@type'    => 'WebSite',
+            'name'     => get_bloginfo( 'name' ),
+            'url'      => home_url( '/' ),
+            'potentialAction' => array(
+                '@type'  => 'SearchAction',
+                'target' => array(
+                    '@type'       => 'EntryPoint',
+                    'urlTemplate' => home_url( '/?s={search_term_string}' ),
+                ),
+                'query-input' => 'required name=search_term_string',
+            ),
+        );
+    }
+
+    private static function webpage( $data ) {
+        return array(
+            '@context'      => 'https://schema.org',
+            '@type'         => 'WebPage',
+            'url'           => $data['url'],
+            'name'          => $data['title'],
+            'description'   => $data['excerpt'],
+            'inLanguage'    => $data['lang'],
+            'dateModified'  => $data['modified'],
+        );
+    }
+
+    private static function article( $data ) {
+        $out = array(
+            '@context'         => 'https://schema.org',
+            '@type'            => 'Article',
+            'headline'         => $data['title'],
+            'description'      => $data['excerpt'],
+            'url'              => $data['url'],
+            'datePublished'    => $data['published'],
+            'dateModified'     => $data['modified'],
+            'inLanguage'       => $data['lang'],
+            'wordCount'        => $data['word_count'],
+        );
+        if ( ! empty( $data['author']['name'] ) ) {
+            $out['author'] = array(
+                '@type' => 'Person',
+                'name'  => $data['author']['name'],
+                'url'   => $data['author']['url'] ?? '',
+            );
+        }
+        if ( ! empty( $data['featured']['url'] ) ) {
+            $out['image'] = $data['featured']['url'];
+        }
+        return $out;
+    }
+
+    private static function faqpage( $faq ) {
+        $main = array();
+        foreach ( $faq as $q ) {
+            $main[] = array(
+                '@type' => 'Question',
+                'name'  => $q['question'],
+                'acceptedAnswer' => array(
+                    '@type' => 'Answer',
+                    'text'  => $q['answer'],
+                ),
+            );
+        }
+        return array(
+            '@context'   => 'https://schema.org',
+            '@type'      => 'FAQPage',
+            'mainEntity' => $main,
+        );
+    }
+
+    private static function product( $data ) {
+        $p = $data['product'];
+        $out = array(
+            '@context'    => 'https://schema.org',
+            '@type'       => 'Product',
+            'name'        => $data['title'],
+            'description' => $data['excerpt'],
+            'url'         => $data['url'],
+        );
+        if ( ! empty( $p['sku'] ) )    $out['sku']   = $p['sku'];
+        if ( ! empty( $data['featured']['url'] ) ) $out['image'] = $data['featured']['url'];
+
+        if ( $p['price'] !== '' ) {
+            $out['offers'] = array(
+                '@type'         => 'Offer',
+                'price'         => $p['price'],
+                'priceCurrency' => $p['currency'],
+                'availability'  => $p['in_stock']
+                                    ? 'https://schema.org/InStock'
+                                    : 'https://schema.org/OutOfStock',
+                'url'           => $data['url'],
+            );
+        }
+        if ( $p['review_count'] && $p['rating'] ) {
+            $out['aggregateRating'] = array(
+                '@type'       => 'AggregateRating',
+                'ratingValue' => $p['rating'],
+                'reviewCount' => $p['review_count'],
+            );
+        }
+        return $out;
+    }
+
+    private static function local_business( $opts ) {
+        return array(
+            '@context' => 'https://schema.org',
+            '@type'    => 'LocalBusiness',
+            'name'     => $opts['org_name'] ?: get_bloginfo( 'name' ),
+            'url'      => home_url( '/' ),
+            'address'  => $opts['org_address'],
+            'telephone'=> $opts['org_phone'] ?? '',
+        );
+    }
+}
