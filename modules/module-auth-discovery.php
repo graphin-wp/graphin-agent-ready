@@ -415,6 +415,8 @@ class Graphin_AR_Module_Auth_Discovery {
         $content .= "| `/.well-known/api-catalog` | RFC 9727 | API catalog (linkset+json) |\n";
         $content .= "| `/.well-known/mcp/server-card.json` | SEP-2127 | MCP server card |\n";
         $content .= "| `/.well-known/agent-skills/index.json` | Cloudflare RFC v0.2.0 | Agent skills index |\n";
+        $content .= "| `/.well-known/ai-catalog.json` | ARD ai-catalog | Agentic Resource Discovery manifest |\n";
+        $content .= "| `/.well-known/poppy.json` | Personal Agent Protocol 0.1 | Organization declaration |\n";
         $content .= "| `/.well-known/http-message-signatures-directory` | RFC 9421 / JWKS | Public signing keys |\n\n";
 
         $content .= "---\n\n";
