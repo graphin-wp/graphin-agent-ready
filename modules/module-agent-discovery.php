@@ -1,6 +1,6 @@
 <?php
 /**
- * Module Agent Discovery — V0.2.16
+ * Module Agent Discovery : V0.2.16
  *
  * Deux manifestes de découverte lus par isitagentready.com :
  *
