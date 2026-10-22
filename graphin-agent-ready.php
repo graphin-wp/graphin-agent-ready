@@ -3,7 +3,7 @@
  * Plugin Name: Graph'in Agent-Ready
  * Plugin URI:  https://graph-in.fr/
  * Description: Optimise un site WordPress pour les agents IA (Claude, ChatGPT, Perplexity, Cursor…). Génère DOM nettoyé, Markdown, llms.txt, Schema.org et endpoints MCP/WebMCP.
- * Version:     0.2.15
+ * Version:     0.2.16
  * Author:      Graph'in
  * License:     GPLv2 or later
  * Text Domain: graphin-agent-ready
@@ -13,7 +13,7 @@ if ( ! defined( 'ABSPATH' ) ) {
     exit;
 }
 
-define( 'GRAPHIN_AR_VERSION', '0.2.15' );
+define( 'GRAPHIN_AR_VERSION', '0.2.16' );
 define( 'GRAPHIN_AR_PATH', plugin_dir_path( __FILE__ ) );
 define( 'GRAPHIN_AR_URL', plugin_dir_url( __FILE__ ) );
 define( 'GRAPHIN_AR_REST_NS', 'graphin/v1' );
@@ -40,6 +40,7 @@ function graphin_ar_bootstrap() {
     require_once GRAPHIN_AR_PATH . 'modules/module-wellknown.php';
     require_once GRAPHIN_AR_PATH . 'modules/module-webmcp.php';
     require_once GRAPHIN_AR_PATH . 'modules/module-auth-discovery.php';
+    require_once GRAPHIN_AR_PATH . 'modules/module-agent-discovery.php';
 
     // Admin
     if ( is_admin() ) {
@@ -63,6 +64,7 @@ function graphin_ar_bootstrap() {
     if ( ! empty( $opts['enable_webmcp'] ) )     Graphin_AR_Module_WebMCP::init();
     // Auth Discovery est toujours actif (pas de toggle — ces endpoints sont attendus par défaut)
     Graphin_AR_Module_Auth_Discovery::init();
+    Graphin_AR_Module_Agent_Discovery::init();
 }
 add_action( 'plugins_loaded', 'graphin_ar_bootstrap' );
 
@@ -144,6 +146,25 @@ add_action( 'plugins_loaded', function() {
         }, 999 );
     }
 }, 1 );
+
+/**
+ * Réinsère le bloc Link du .htaccess s'il a disparu (V0.2.16).
+ *
+ * Sur conseil-orientation-scolaire.fr, l'accueil servi par le cache n'envoyait
+ * aucun en-tête Link agent (le bloc était absent ou jamais écrit). Le contrôle
+ * est fait en admin seulement, donc sans coût pour les visiteurs.
+ */
+add_action( 'admin_init', function() {
+    if ( ! function_exists( 'get_home_path' ) ) {
+        require_once ABSPATH . 'wp-admin/includes/file.php';
+    }
+    $htaccess = get_home_path() . '.htaccess';
+    if ( ! file_exists( $htaccess ) ) return;
+    $content = @file_get_contents( $htaccess );
+    if ( false === $content || false === strpos( $content, '# BEGIN Graph\'in Agent-Ready' ) ) {
+        graphin_ar_insert_htaccess();
+    }
+} );
 
 /**
  * Insère le bloc Link headers dans le .htaccess via l'API WordPress.
