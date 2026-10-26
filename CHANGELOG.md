@@ -4,6 +4,10 @@ Chaque nouvelle version s'ajoute en haut de ce fichier. Pour publier :
 changer le numéro dans l'en-tête du fichier principal (Version: et la constante),
 ajouter une entrée ici, puis Commit et Push dans GitHub Desktop.
 
+## 0.2.20 (2026-10-26)
+
+- Correction de la 0.2.19 : la réécriture du robots.txt après une mise à jour se faisait trop tôt (`plugins_loaded`), avant que WordPress puisse donner l'adresse du sitemap. Elle passe sur `init`.
+
 ## 0.2.19 (2026-10-26)
 
 - Le bloc robots.txt du plugin déclare le sitemap natif de WordPress (`wp-sitemap.xml`) quand il est actif.

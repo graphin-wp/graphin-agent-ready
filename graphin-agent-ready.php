@@ -3,7 +3,7 @@
  * Plugin Name: Graph'in Agent-Ready
  * Plugin URI:  https://graph-in.fr/
  * Description: Optimise un site WordPress pour les agents IA (Claude, ChatGPT, Perplexity, Cursor…). Génère DOM nettoyé, Markdown, llms.txt, Schema.org et endpoints MCP/WebMCP.
- * Version:     0.2.19
+ * Version:     0.2.20
  * Author:      Graph'in
  * License:     GPLv2 or later
  * Text Domain: graphin-agent-ready
@@ -13,7 +13,7 @@ if ( ! defined( 'ABSPATH' ) ) {
     exit;
 }
 
-define( 'GRAPHIN_AR_VERSION', '0.2.19' );
+define( 'GRAPHIN_AR_VERSION', '0.2.20' );
 define( 'GRAPHIN_AR_PATH', plugin_dir_path( __FILE__ ) );
 define( 'GRAPHIN_AR_URL', plugin_dir_url( __FILE__ ) );
 define( 'GRAPHIN_AR_REST_NS', 'graphin/v1' );
@@ -144,9 +144,10 @@ add_action( 'plugins_loaded', function() {
             @opcache_reset();
         }
         graphin_ar_insert_htaccess();
-        graphin_ar_insert_robots_txt();
         graphin_ar_generate_signing_keys();
         add_action( 'init', function() {
+            // robots.txt après init : get_sitemap_url() a besoin de $wp_rewrite (V0.2.20)
+            graphin_ar_insert_robots_txt();
             flush_rewrite_rules();
         }, 999 );
     }
@@ -329,7 +330,7 @@ function graphin_ar_insert_robots_txt() {
     );
 
     // Sitemap natif WordPress (V0.2.19), absent si un plugin SEO le remplace.
-    $sitemap = function_exists( 'get_sitemap_url' ) ? get_sitemap_url( 'index' ) : false;
+    $sitemap = ( function_exists( 'get_sitemap_url' ) && isset( $GLOBALS['wp_rewrite'] ) ) ? get_sitemap_url( 'index' ) : false;
     if ( $sitemap ) {
         array_push( $legal_notice, '', '# Sitemap du site', 'Sitemap: ' . $sitemap );
     }
