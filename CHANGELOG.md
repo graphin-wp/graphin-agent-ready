@@ -4,6 +4,12 @@ Chaque nouvelle version s'ajoute en haut de ce fichier. Pour publier :
 changer le numéro dans l'en-tête du fichier principal (Version: et la constante),
 ajouter une entrée ici, puis Commit et Push dans GitHub Desktop.
 
+## 0.2.17 (2026-10-26)
+
+- Les manifestes `.well-known` (api-catalog, server-card, agent-skills, oauth-*, openid-configuration, ai-catalog, poppy) sont écrits en fichiers statiques dans `/.well-known/` et servis par Apache. Avant, chaque requête démarrait WordPress : en rafale, les réponses montaient à 5-8 s et isitagentready.com (timeout 5 s) notait le site entre 40 et 63 selon le scan. Les routes PHP restent en secours si le dossier n'est pas accessible en écriture.
+- Régénération automatique : changement de version, réglages enregistrés, nom ou URL du site modifiés, fichier manquant (contrôle en admin), tâche quotidienne.
+- Un `.htaccess` balisé dans `/.well-known/` pose les types MIME des fichiers sans extension et les en-têtes CORS. Le plugin n'écrase jamais un fichier qu'il n'a pas créé.
+
 ## 0.2.16 (2026-10-22)
 
 - Nouveau module Agent Discovery : `/.well-known/ai-catalog.json` (ARD) et `/.well-known/poppy.json` (Poppy, déclaration site web seul). Avant, ces chemins finissaient en 301 vers la 404 Enfold ou en 404.

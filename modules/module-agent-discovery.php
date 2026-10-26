@@ -56,6 +56,18 @@ class Graphin_AR_Module_Agent_Discovery {
     }
 
     /**
+     * Contenu des fichiers statiques publiés par Graphin_AR_Static_Mirror.
+     * Chemins relatifs à /.well-known/.
+     */
+    public static function mirror_payloads() {
+        $flags = JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_PRETTY_PRINT;
+        return array(
+            'ai-catalog.json' => array( 'application/json', wp_json_encode( self::build_ai_catalog(), $flags ) ),
+            'poppy.json'      => array( 'application/json', wp_json_encode( self::build_poppy(), $flags ) ),
+        );
+    }
+
+    /**
      * /.well-known/poppy.json
      * Déclaration "site web seul" : pas d'agent ni d'API de session, donc pas de bloc auth.
      */

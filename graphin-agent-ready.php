@@ -3,7 +3,7 @@
  * Plugin Name: Graph'in Agent-Ready
  * Plugin URI:  https://graph-in.fr/
  * Description: Optimise un site WordPress pour les agents IA (Claude, ChatGPT, Perplexity, Cursor…). Génère DOM nettoyé, Markdown, llms.txt, Schema.org et endpoints MCP/WebMCP.
- * Version:     0.2.16
+ * Version:     0.2.17
  * Author:      Graph'in
  * License:     GPLv2 or later
  * Text Domain: graphin-agent-ready
@@ -13,7 +13,7 @@ if ( ! defined( 'ABSPATH' ) ) {
     exit;
 }
 
-define( 'GRAPHIN_AR_VERSION', '0.2.16' );
+define( 'GRAPHIN_AR_VERSION', '0.2.17' );
 define( 'GRAPHIN_AR_PATH', plugin_dir_path( __FILE__ ) );
 define( 'GRAPHIN_AR_URL', plugin_dir_url( __FILE__ ) );
 define( 'GRAPHIN_AR_REST_NS', 'graphin/v1' );
@@ -29,6 +29,7 @@ function graphin_ar_bootstrap() {
     require_once GRAPHIN_AR_PATH . 'includes/class-semantic-extractor.php';
     require_once GRAPHIN_AR_PATH . 'includes/class-cache-manager.php';
     require_once GRAPHIN_AR_PATH . 'includes/class-rest-controller.php';
+    require_once GRAPHIN_AR_PATH . 'includes/class-static-mirror.php';
 
     // Modules
     require_once GRAPHIN_AR_PATH . 'modules/module-agent-dom.php';
@@ -65,6 +66,8 @@ function graphin_ar_bootstrap() {
     // Auth Discovery est toujours actif (pas de toggle — ces endpoints sont attendus par défaut)
     Graphin_AR_Module_Auth_Discovery::init();
     Graphin_AR_Module_Agent_Discovery::init();
+    // Manifestes .well-known en fichiers statiques (après les modules : il lit leurs builders)
+    Graphin_AR_Static_Mirror::init();
 }
 add_action( 'plugins_loaded', 'graphin_ar_bootstrap' );
 
@@ -127,6 +130,8 @@ register_deactivation_hook( __FILE__, function() {
     graphin_ar_remove_robots_txt();
     // Supprimer le fichier physique auth.md créé par le module
     Graphin_AR_Module_Auth_Discovery::delete_auth_md_file();
+    // Supprimer les manifestes statiques de /.well-known/
+    Graphin_AR_Static_Mirror::remove();
     flush_rewrite_rules();
 } );
 
