@@ -158,7 +158,7 @@ class Graphin_AR_Static_Mirror {
         foreach ( self::$force_types as $rel => $type ) {
             if ( ! in_array( $rel, $written, true ) ) continue;
             $lines[] = '<Files "' . basename( $rel ) . '">';
-            $lines[] = '  ForceType ' . $type;
+            $lines[] = '  ForceType "' . $type . '"';
             $lines[] = '</Files>';
         }
 

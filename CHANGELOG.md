@@ -4,6 +4,10 @@ Chaque nouvelle version s'ajoute en haut de ce fichier. Pour publier :
 changer le numéro dans l'en-tête du fichier principal (Version: et la constante),
 ajouter une entrée ici, puis Commit et Push dans GitHub Desktop.
 
+## 0.2.18 (2026-10-26)
+
+- Correction de la 0.2.17 : le `.htaccess` de `/.well-known/` renvoyait une erreur 500 sur Apache (`ForceType` n'accepte qu'un argument, le type MIME avec son charset doit être entre guillemets). Testé cette fois avec un vrai Apache.
+
 ## 0.2.17 (2026-10-26)
 
 - Les manifestes `.well-known` (api-catalog, server-card, agent-skills, oauth-*, openid-configuration, ai-catalog, poppy) sont écrits en fichiers statiques dans `/.well-known/` et servis par Apache. Avant, chaque requête démarrait WordPress : en rafale, les réponses montaient à 5-8 s et isitagentready.com (timeout 5 s) notait le site entre 40 et 63 selon le scan. Les routes PHP restent en secours si le dossier n'est pas accessible en écriture.
