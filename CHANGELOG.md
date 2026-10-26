@@ -4,6 +4,11 @@ Chaque nouvelle version s'ajoute en haut de ce fichier. Pour publier :
 changer le numéro dans l'en-tête du fichier principal (Version: et la constante),
 ajouter une entrée ici, puis Commit et Push dans GitHub Desktop.
 
+## 0.2.19 (2026-10-26)
+
+- Le bloc robots.txt du plugin déclare le sitemap natif de WordPress (`wp-sitemap.xml`) quand il est actif.
+- Les lignes `Sitemap:` du site qui finissent en 404 (anciens sitemaps Yoast `page-sitemap.xml` et `post-sitemap.xml`, restés dans le fichier) sont retirées. Seules les lignes hors du bloc du plugin, sur le même domaine, sont concernées. Une copie `robots.txt.graphin-bak` est faite avant toute modification.
+
 ## 0.2.18 (2026-10-26)
 
 - Correction de la 0.2.17 : le `.htaccess` de `/.well-known/` renvoyait une erreur 500 sur Apache (`ForceType` n'accepte qu'un argument, le type MIME avec son charset doit être entre guillemets). Testé cette fois avec un vrai Apache.

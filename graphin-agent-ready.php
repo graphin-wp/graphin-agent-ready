@@ -3,7 +3,7 @@
  * Plugin Name: Graph'in Agent-Ready
  * Plugin URI:  https://graph-in.fr/
  * Description: Optimise un site WordPress pour les agents IA (Claude, ChatGPT, Perplexity, Cursor…). Génère DOM nettoyé, Markdown, llms.txt, Schema.org et endpoints MCP/WebMCP.
- * Version:     0.2.18
+ * Version:     0.2.19
  * Author:      Graph'in
  * License:     GPLv2 or later
  * Text Domain: graphin-agent-ready
@@ -13,7 +13,7 @@ if ( ! defined( 'ABSPATH' ) ) {
     exit;
 }
 
-define( 'GRAPHIN_AR_VERSION', '0.2.18' );
+define( 'GRAPHIN_AR_VERSION', '0.2.19' );
 define( 'GRAPHIN_AR_PATH', plugin_dir_path( __FILE__ ) );
 define( 'GRAPHIN_AR_URL', plugin_dir_url( __FILE__ ) );
 define( 'GRAPHIN_AR_REST_NS', 'graphin/v1' );
@@ -328,7 +328,65 @@ function graphin_ar_insert_robots_txt() {
         'Sitemap: ' . home_url( '/llms-full.txt' ),
     );
 
+    // Sitemap natif WordPress (V0.2.19), absent si un plugin SEO le remplace.
+    $sitemap = function_exists( 'get_sitemap_url' ) ? get_sitemap_url( 'index' ) : false;
+    if ( $sitemap ) {
+        array_push( $legal_notice, '', '# Sitemap du site', 'Sitemap: ' . $sitemap );
+    }
+
     insert_with_markers( $robots, 'Graph\'in Agent-Ready', $legal_notice );
+
+    if ( $sitemap ) {
+        graphin_ar_remove_dead_sitemaps( $robots );
+    }
+}
+
+/**
+ * Retire du robots.txt les lignes Sitemap du site qui finissent en 404 (V0.2.19).
+ *
+ * Cas visé : un ancien sitemap Yoast (page-sitemap.xml, post-sitemap.xml) resté
+ * dans le fichier après un changement de plugin SEO. Seules les lignes situées
+ * hors du bloc du plugin, sur le même domaine, et dont la réponse finale est 404
+ * ou 410 sont retirées. Un doute (timeout, erreur réseau) laisse la ligne en place.
+ * Une copie robots.txt.graphin-bak est faite avant toute modification.
+ */
+function graphin_ar_remove_dead_sitemaps( $robots ) {
+    $content = @file_get_contents( $robots );
+    if ( false === $content ) return;
+
+    $host    = wp_parse_url( home_url(), PHP_URL_HOST );
+    $inside  = false;
+    $kept    = array();
+    $removed = 0;
+
+    foreach ( preg_split( '/\R/', $content ) as $line ) {
+        if ( false !== strpos( $line, '# BEGIN Graph\'in Agent-Ready' ) ) $inside = true;
+        $dead = false;
+
+        if ( ! $inside && preg_match( '/^\s*Sitemap:\s*(\S+)\s*$/i', $line, $m )
+             && wp_parse_url( $m[1], PHP_URL_HOST ) === $host ) {
+            $response = wp_remote_head( $m[1], array( 'timeout' => 8, 'redirection' => 5 ) );
+            $dead     = ! is_wp_error( $response )
+                        && in_array( (int) wp_remote_retrieve_response_code( $response ), array( 404, 410 ), true );
+        }
+
+        if ( false !== strpos( $line, '# END Graph\'in Agent-Ready' ) ) $inside = false;
+
+        if ( $dead ) {
+            $removed++;
+        } else {
+            $kept[] = $line;
+        }
+    }
+
+    if ( ! $removed ) return;
+
+    $backup = $robots . '.graphin-bak';
+    if ( ! file_exists( $backup ) ) @copy( $robots, $backup );
+
+    // Évite les lignes vides en double laissées par les retraits.
+    $new = preg_replace( '/\n{3,}/', "\n\n", implode( "\n", $kept ) );
+    @file_put_contents( $robots, $new );
 }
 
 /**
