@@ -192,6 +192,19 @@ class Graphin_AR_Module_Auth_Discovery {
     }
 
     /**
+     * Contenu des fichiers statiques publiés par Graphin_AR_Static_Mirror.
+     * Chemins relatifs à /.well-known/. auth.md garde son propre fichier à la racine.
+     */
+    public static function mirror_payloads() {
+        $flags = JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_PRETTY_PRINT;
+        return array(
+            'openid-configuration'       => array( 'application/json', wp_json_encode( self::build_oidc_config(), $flags ) ),
+            'oauth-protected-resource'   => array( 'application/json', wp_json_encode( self::build_oauth_protected_resource(), $flags ) ),
+            'oauth-authorization-server' => array( 'application/json', wp_json_encode( self::build_oauth_as_metadata(), $flags ) ),
+        );
+    }
+
+    /**
      * /.well-known/openid-configuration
      *
      * Conforme OpenID Connect Discovery 1.0 + RFC 8414.

@@ -131,6 +131,29 @@ class Graphin_AR_Module_WellKnown {
     }
 
     /**
+     * Contenu des fichiers statiques publiés par Graphin_AR_Static_Mirror.
+     * Chemins relatifs à /.well-known/.
+     */
+    public static function mirror_payloads() {
+        $flags = JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_PRETTY_PRINT;
+        $card  = wp_json_encode( self::build_mcp_server_card(), $flags );
+        $index = wp_json_encode( self::build_agent_skills_index(), $flags );
+        $files = array(
+            'api-catalog'            => array( 'application/linkset+json', wp_json_encode( self::build_api_catalog(), $flags ) ),
+            'mcp/server-card.json'   => array( 'application/json', $card ),
+            'mcp.json'               => array( 'application/json', $card ),
+            'agent-skills/index.json' => array( 'application/json', $index ),
+            'agents.json'            => array( 'application/json', $index ),
+        );
+
+        $jwks = get_option( 'graphin_ar_jwks_public' );
+        if ( $jwks ) {
+            $files['http-message-signatures-directory'] = array( 'application/jwk-set+json', $jwks );
+        }
+        return $files;
+    }
+
+    /**
      * /.well-known/api-catalog (RFC 9727)
      *
      * Format Linkset JSON : un tableau de "linkset" décrivant les API publiques
