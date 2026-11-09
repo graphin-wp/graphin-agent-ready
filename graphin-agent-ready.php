@@ -3,7 +3,7 @@
  * Plugin Name: Graph'in Agent-Ready
  * Plugin URI:  https://graph-in.fr/
  * Description: Optimise un site WordPress pour les agents IA (Claude, ChatGPT, Perplexity, Cursor…). Génère DOM nettoyé, Markdown, llms.txt, Schema.org et endpoints MCP/WebMCP.
- * Version:     0.2.21
+ * Version:     0.2.22
  * Author:      Graph'in
  * License:     GPLv2 or later
  * Text Domain: graphin-agent-ready
@@ -13,10 +13,42 @@ if ( ! defined( 'ABSPATH' ) ) {
     exit;
 }
 
-define( 'GRAPHIN_AR_VERSION', '0.2.21' );
+define( 'GRAPHIN_AR_VERSION', '0.2.22' );
 define( 'GRAPHIN_AR_PATH', plugin_dir_path( __FILE__ ) );
 define( 'GRAPHIN_AR_URL', plugin_dir_url( __FILE__ ) );
 define( 'GRAPHIN_AR_REST_NS', 'graphin/v1' );
+
+// Signaux de contenu (V0.2.22) : le but est d'être cité, l'entraînement est autorisé.
+define( 'GRAPHIN_AR_CONTENT_SIGNAL', 'search=yes, ai-input=yes, ai-train=yes' );
+
+/**
+ * Crawlers IA autorisés explicitement (V0.2.22 : liste unique).
+ *
+ * Utilisée par le bloc du robots.txt physique et par le filtre robots_txt
+ * du robots virtuel (module-robots.php).
+ */
+function graphin_ar_ai_bots() {
+    return array(
+        'GPTBot',             // OpenAI, entraînement
+        'ChatGPT-User',       // OpenAI, requête utilisateur
+        'OAI-SearchBot',      // OpenAI, recherche
+        'ClaudeBot',          // Anthropic, entraînement
+        'Claude-User',        // Anthropic, requête utilisateur
+        'Claude-SearchBot',   // Anthropic, recherche
+        'PerplexityBot',      // Perplexity, recherche
+        'Perplexity-User',    // Perplexity, requête utilisateur
+        'Google-Extended',    // Google, IA générative
+        'GoogleOther',        // Google, usages divers
+        'Applebot',           // Apple
+        'Applebot-Extended',  // Apple, IA
+        'CCBot',              // Common Crawl
+        'cohere-ai',          // Cohere
+        'Bytespider',         // ByteDance
+        'Diffbot',            // Diffbot
+        'Amazonbot',          // Amazon
+        'meta-externalagent', // Meta
+    );
+}
 
 /**
  * Bootstrap minimal : on charge les classes coeur,
@@ -239,8 +271,13 @@ function graphin_ar_remove_htaccess() {
  *
  * Contient :
  *  - Content-Signal (IETF / Directive UE 2019/790)
- *  - Allow explicite pour 18 crawlers IA légitimes
- *  - Sitemaps llms.txt et llms-full.txt
+ *  - Allow explicite pour les crawlers IA de graphin_ar_ai_bots()
+ *  - Sitemap natif WordPress quand il est actif
+ *
+ * V0.2.22 : plus de lignes Sitemap vers llms.txt et llms-full.txt (Sitemap
+ * attend du XML). llms.txt reste annoncé par l'en-tête Link du .htaccess.
+ * Avant l'écriture du bloc, le groupe User-agent: * est réparé
+ * (graphin_ar_repair_star_group).
  */
 function graphin_ar_insert_robots_txt() {
     if ( ! function_exists( 'insert_with_markers' ) ) {
@@ -255,6 +292,9 @@ function graphin_ar_insert_robots_txt() {
         file_put_contents( $robots, $base );
     }
 
+    // Réparation du groupe User-agent: * hors bloc, avant toute écriture (V0.2.22).
+    graphin_ar_repair_star_group( $robots );
+
     // Commentaire légal Content-Signal (format officiel Cloudflare/IETF)
     $legal_notice = array(
         '# As a condition of accessing this website, you agree to abide by the',
@@ -264,70 +304,18 @@ function graphin_ar_insert_robots_txt() {
         '# search: indexation et resultats de recherche',
         '# ai-input: utilisation en temps reel par des modeles IA (RAG, grounding)',
         '# ai-train: entrainement ou fine-tuning de modeles IA',
-        '# TOUTE RESTRICTION VIA CONTENT-SIGNAL CONSTITUE UNE RESERVATION EXPRESSE',
-        '# DE DROITS AU TITRE DE L\'ARTICLE 4 DE LA DIRECTIVE UE 2019/790.',
+        '# Les trois usages sont autorises : ce site veut etre indexe et cite par les IA.',
+        '# Ces signaux n\'expriment aucune reservation de droits au titre de',
+        '# l\'article 4 de la directive UE 2019/790.',
         '',
-        'Content-Signal: search=yes, ai-input=yes, ai-train=no',
+        'Content-Signal: ' . GRAPHIN_AR_CONTENT_SIGNAL,
         '',
         '# Crawlers IA legitimes',
-        'User-agent: GPTBot',
-        'Allow: /',
-        '',
-        'User-agent: ChatGPT-User',
-        'Allow: /',
-        '',
-        'User-agent: OAI-SearchBot',
-        'Allow: /',
-        '',
-        'User-agent: ClaudeBot',
-        'Allow: /',
-        '',
-        'User-agent: Claude-Web',
-        'Allow: /',
-        '',
-        'User-agent: Claude-User',
-        'Allow: /',
-        '',
-        'User-agent: PerplexityBot',
-        'Allow: /',
-        '',
-        'User-agent: Perplexity-User',
-        'Allow: /',
-        '',
-        'User-agent: Google-Extended',
-        'Allow: /',
-        '',
-        'User-agent: GoogleOther',
-        'Allow: /',
-        '',
-        'User-agent: Applebot',
-        'Allow: /',
-        '',
-        'User-agent: Applebot-Extended',
-        'Allow: /',
-        '',
-        'User-agent: CCBot',
-        'Allow: /',
-        '',
-        'User-agent: cohere-ai',
-        'Allow: /',
-        '',
-        'User-agent: Bytespider',
-        'Allow: /',
-        '',
-        'User-agent: Diffbot',
-        'Allow: /',
-        '',
-        'User-agent: Amazonbot',
-        'Allow: /',
-        '',
-        'User-agent: meta-externalagent',
-        'Allow: /',
-        '',
-        '# Documents pour agents IA',
-        'Sitemap: ' . home_url( '/llms.txt' ),
-        'Sitemap: ' . home_url( '/llms-full.txt' ),
     );
+    foreach ( graphin_ar_ai_bots() as $bot ) {
+        array_push( $legal_notice, 'User-agent: ' . $bot, 'Allow: /', '' );
+    }
+    array_pop( $legal_notice ); // pas de ligne vide finale
 
     // Sitemap natif WordPress (V0.2.19), absent si un plugin SEO le remplace.
     $sitemap = ( function_exists( 'get_sitemap_url' ) && isset( $GLOBALS['wp_rewrite'] ) ) ? get_sitemap_url( 'index' ) : false;
@@ -389,6 +377,113 @@ function graphin_ar_remove_dead_sitemaps( $robots ) {
     $new = preg_replace( '/\n{3,}/', "\n\n", implode( "\n", $kept ) );
     @file_put_contents( $robots, $new );
 }
+
+/**
+ * Retire du groupe User-agent: * les Disallow de /wp-content et /wp-includes (V0.2.22).
+ *
+ * Sur graph-in.fr, ces deux lignes (hors bloc du plugin) empêchaient Googlebot,
+ * qui n'a pas de groupe propre, de lire images, CSS et JS. Seules ces lignes
+ * sont retirées, avec ou sans slash final, et seulement dans un groupe qui
+ * contient User-agent: *. Le bloc du plugin et toutes les autres lignes restent
+ * tels quels. Fonction pure (sans WordPress) pour pouvoir la tester seule.
+ *
+ * @return array [ nouveau contenu, lignes retirées ]
+ */
+function graphin_ar_strip_star_wp_dirs( $content ) {
+    $eol        = ( false !== strpos( $content, "\r\n" ) ) ? "\r\n" : "\n";
+    $kept       = array();
+    $removed    = array();
+    $inside     = false; // dans le bloc du plugin
+    $star       = false; // le groupe courant contient User-agent: *
+    $in_ua      = false; // on lit encore les lignes User-agent du groupe
+    $drop_blank = false; // ligne vide à retirer après un retrait
+
+    foreach ( preg_split( '/\r\n|\n|\r/', $content ) as $line ) {
+        if ( false !== strpos( $line, '# BEGIN Graph\'in Agent-Ready' ) ) $inside = true;
+        if ( $inside ) {
+            if ( false !== strpos( $line, '# END Graph\'in Agent-Ready' ) ) $inside = false;
+            $kept[] = $line;
+            continue;
+        }
+
+        $rule = trim( preg_replace( '/#.*/', '', $line ) );
+
+        if ( '' === $rule ) {
+            $skip       = $drop_blank && '' === trim( $line );
+            $drop_blank = false;
+            if ( ! $skip ) $kept[] = $line;
+            continue;
+        }
+        $drop_blank = false;
+
+        if ( preg_match( '/^user-agent\s*:\s*(.*)$/i', $rule, $m ) ) {
+            if ( ! $in_ua ) {
+                $star  = false;
+                $in_ua = true;
+            }
+            if ( '*' === trim( $m[1] ) ) $star = true;
+            $kept[] = $line;
+            continue;
+        }
+        $in_ua = false;
+
+        if ( $star && preg_match( '#^disallow\s*:\s*/wp-(content|includes)/?$#i', $rule ) ) {
+            $removed[]  = trim( $line );
+            $prev       = end( $kept );
+            $drop_blank = ( false === $prev || '' === trim( $prev ) );
+            continue;
+        }
+
+        $kept[] = $line;
+    }
+
+    return array( implode( $eol, $kept ), $removed );
+}
+
+/**
+ * Applique graphin_ar_strip_star_wp_dirs() au robots.txt physique (V0.2.22).
+ *
+ * Copie robots.txt.graphin-bak avant la modification (si elle n'existe pas déjà) ;
+ * sans copie, rien n'est modifié. Les lignes retirées sont journalisées dans
+ * l'option graphin_ar_robots_repair et signalées une fois en admin.
+ */
+function graphin_ar_repair_star_group( $robots ) {
+    $content = @file_get_contents( $robots );
+    if ( false === $content ) return;
+
+    list( $new, $removed ) = graphin_ar_strip_star_wp_dirs( $content );
+    if ( ! $removed ) return;
+
+    $backup = $robots . '.graphin-bak';
+    if ( ! file_exists( $backup ) ) @copy( $robots, $backup );
+    if ( ! file_exists( $backup ) ) return;
+
+    if ( false === @file_put_contents( $robots, $new ) ) return;
+
+    update_option( 'graphin_ar_robots_repair', array(
+        'date'     => current_time( 'mysql' ),
+        'removed'  => $removed,
+        'notified' => 0,
+    ), false );
+}
+
+/**
+ * Notice admin unique après une réparation du robots.txt (V0.2.22).
+ */
+add_action( 'admin_notices', function() {
+    if ( ! current_user_can( 'manage_options' ) ) return;
+    $log = get_option( 'graphin_ar_robots_repair' );
+    if ( empty( $log['removed'] ) || ! empty( $log['notified'] ) ) return;
+
+    echo '<div class="notice notice-info is-dismissible"><p><strong>Graph’in Agent-Ready</strong> : '
+        . 'robots.txt réparé le ' . esc_html( $log['date'] ) . '. Lignes retirées du groupe '
+        . '<code>User-agent: *</code>, qui bloquaient images, CSS et JS : <code>'
+        . esc_html( implode( ' | ', $log['removed'] ) ) . '</code>. '
+        . 'Copie de l’ancien fichier : <code>robots.txt.graphin-bak</code>.</p></div>';
+
+    $log['notified'] = 1;
+    update_option( 'graphin_ar_robots_repair', $log, false );
+} );
 
 /**
  * Supprime proprement le bloc Graph'in du robots.txt à la désactivation.
