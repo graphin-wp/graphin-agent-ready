@@ -13,11 +13,18 @@ class Graphin_AR_Rest_Controller {
     /**
      * Permission : token requis si configuré.
      */
-    public static function check_token( $request ) {
+    public static function check_token( $request, $strict = false ) {
         $opts = graphin_ar_get_options();
         $token_hash = trim( $opts['mcp_token_hash'] ?? '' );
 
         if ( empty( $token_hash ) ) {
+            if ( $strict ) {
+                return new WP_Error(
+                    'graphin_ar_unauthorized',
+                    'No token configured on this site.',
+                    array( 'status' => 401 )
+                );
+            }
             // Pas de token configuré → on tombe sur rate-limit + quota
             return self::rate_limit( $request );
         }
@@ -38,6 +45,14 @@ class Graphin_AR_Rest_Controller {
             'Bearer token invalid or missing.',
             array( 'status' => 401 )
         );
+    }
+
+    /**
+     * Permission stricte (V0.2.23, journal des robots) : token toujours exigé.
+     * Sans token réglé sur le site, la route reste fermée (401).
+     */
+    public static function require_token( $request ) {
+        return self::check_token( $request, true );
     }
 
     /**
@@ -86,11 +101,8 @@ class Graphin_AR_Rest_Controller {
      * Activer trust_proxy UNIQUEMENT si le site est derrière Cloudflare,
      * un load balancer connu, ou un reverse proxy de confiance.
      */
-    private static function client_ip() {
-        $opts = graphin_ar_get_options();
-        $trust = ! empty( $opts['trust_proxy'] );
-
-        if ( $trust ) {
+    public static function client_ip() {
+        if ( self::trust_proxy() ) {
             // Cloudflare en priorité (header propriétaire, plus fiable que XFF)
             if ( ! empty( $_SERVER['HTTP_CF_CONNECTING_IP'] ) ) {
                 $ip = trim( $_SERVER['HTTP_CF_CONNECTING_IP'] );
@@ -107,6 +119,20 @@ class Graphin_AR_Rest_Controller {
             return filter_var( $ip, FILTER_VALIDATE_IP ) ? $ip : null;
         }
         return null;
+    }
+
+    private static function trust_proxy() {
+        $opts = graphin_ar_get_options();
+        return ! empty( $opts['trust_proxy'] );
+    }
+
+    /**
+     * Un en-tête de proxy est présent mais trust_proxy est éteint : client_ip()
+     * rend alors l'IP du proxy, pas celle du client (V0.2.23).
+     */
+    public static function ip_masked_by_proxy() {
+        if ( self::trust_proxy() ) return false;
+        return ! empty( $_SERVER['HTTP_CF_CONNECTING_IP'] ) || ! empty( $_SERVER['HTTP_X_FORWARDED_FOR'] );
     }
 
     /**

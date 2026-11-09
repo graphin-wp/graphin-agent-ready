@@ -4,6 +4,16 @@ Chaque nouvelle version s'ajoute en haut de ce fichier. Pour publier :
 changer le numéro dans l'en-tête du fichier principal (Version: et la constante),
 ajouter une entrée ici, puis Commit et Push dans GitHub Desktop.
 
+## 0.2.23 (2026-11-10)
+
+- Journal des robots IA et moteurs : Googlebot, GoogleOther, bingbot, OAI-SearchBot, ChatGPT-User, GPTBot, Claude-SearchBot, Claude-User, ClaudeBot, PerplexityBot, Perplexity-User, plus les autres robots de la liste du robots.txt. Détection par User-Agent, puis l'adresse IP est comparée aux plages officielles de chaque opérateur : `vérifié`, `imposteur` (le User-Agent ment) ou `inconnu` (pas de liste publiée, ou IP masquée par un CDN quand « trust proxy » est éteint).
+- Plages d'IP relues chaque jour à la source (OpenAI searchbot, chatgpt-user et gptbot, `claude.com/crawling/bots.json`, `googlebot.json` de Google, Bing, Perplexity). Aucune requête réseau pendant une visite. Une relecture ratée garde la dernière copie valable.
+- Coût sur le site : une expression régulière sur le User-Agent par requête, rien de plus pour un visiteur humain. Pour un robot, une écriture en fin de requête dans une option agrégée (30 jours de compteurs par jour, dernière visite vérifiée, 20 dernières URL avec IP, statut et code HTTP servi). Pas de table.
+- Les imposteurs sont seulement notés, jamais bloqués.
+- Nouvelle page Réglages > Robots vus, avec l'état des plages d'IP et un bouton pour les relire.
+- Nouvel endpoint `GET /wp-json/graphin/v1/bots-seen` pour la console. Le token MCP est obligatoire : sans token réglé sur le site, la route répond 401.
+- Limite : seules les requêtes qui atteignent PHP sont vues. Une page servie par un cache ou un fichier statique (robots.txt, `.well-known`) n'apparaît pas dans le journal.
+
 ## 0.2.22 (2026-11-09)
 
 - robots.txt : les lignes `Sitemap:` vers `llms.txt` et `llms-full.txt` sont retirées. Une ligne Sitemap attend un fichier XML, ces deux déclarations étaient invalides. `llms.txt` reste annoncé par l'en-tête `Link` du `.htaccess`.
