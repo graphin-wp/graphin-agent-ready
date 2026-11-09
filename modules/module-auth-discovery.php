@@ -471,8 +471,8 @@ class Graphin_AR_Module_Auth_Discovery {
         $content .= "```\n";
         $content .= 'Content-Signal: ' . GRAPHIN_AR_CONTENT_SIGNAL . "\n";
         $content .= "```\n\n";
-        $content .= "Accessing this site as an AI agent implies acceptance of these content signals ";
-        $content .= "as defined by IETF draft-ietf-httpbis-content-signals and EU Directive 2019/790 Article 4.\n\n";
+        $content .= "Search, real-time AI use and AI training are all allowed (IETF draft-ietf-httpbis-content-signals). ";
+        $content .= "No reservation of rights under EU Directive 2019/790 Article 4 is expressed.\n\n";
 
         $content .= "---\n\n";
         $content .= "## Contact\n\n";

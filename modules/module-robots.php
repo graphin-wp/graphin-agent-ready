@@ -4,8 +4,8 @@
  *
  * - Robots virtuel (filtre robots_txt, quand il n'y a pas de fichier physique) :
  *   Content-Signal et Allow explicites pour les bots IA de graphin_ar_ai_bots().
- * - Balise meta robots (filtre wp_robots, V0.2.22) : max-snippet:-1,
- *   max-image-preview:large, max-video-preview:-1. Le but est d'être cité en entier.
+ * - Balise meta robots (filtre wp_robots, V0.2.22) : max-snippet:-1 et
+ *   max-video-preview:-1 (max-image-preview:large vient de WordPress). Le but est d'être cité en entier.
  */
 class Graphin_AR_Module_Robots {
 
@@ -18,14 +18,7 @@ class Graphin_AR_Module_Robots {
     public static function extend( $output, $public ) {
         if ( ! $public ) return $output;
 
-        $extra  = "\n# Graph'in Agent-Ready : crawlers IA légitimes\n";
-        $extra .= 'Content-Signal: ' . GRAPHIN_AR_CONTENT_SIGNAL . "\n\n";
-        foreach ( graphin_ar_ai_bots() as $bot ) {
-            $extra .= "User-agent: {$bot}\n";
-            $extra .= "Allow: /\n\n";
-        }
-
-        return $output . $extra;
+        return $output . "\n# Graph'in Agent-Ready\n" . implode( "\n", graphin_ar_robots_block_lines() ) . "\n";
     }
 
     /**
@@ -41,16 +34,10 @@ class Graphin_AR_Module_Robots {
             return $robots;
         }
 
-        $wanted = array(
-            'max-snippet'       => '-1',
-            'max-image-preview' => 'large',
-            'max-video-preview' => '-1',
-        );
+        // max-image-preview:large est déjà posé par WordPress (5.7+).
+        $wanted = array( 'max-snippet' => '-1', 'max-video-preview' => '-1' );
         if ( ! empty( $robots['nosnippet'] ) ) unset( $wanted['max-snippet'] );
 
-        foreach ( $wanted as $key => $value ) {
-            if ( ! isset( $robots[ $key ] ) ) $robots[ $key ] = $value;
-        }
-        return $robots;
+        return $robots + $wanted; // + garde les valeurs déjà posées
     }
 }
