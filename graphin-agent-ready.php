@@ -308,14 +308,8 @@ function graphin_ar_insert_robots_txt() {
         '# Ces signaux n\'expriment aucune reservation de droits au titre de',
         '# l\'article 4 de la directive UE 2019/790.',
         '',
-        'Content-Signal: ' . GRAPHIN_AR_CONTENT_SIGNAL,
-        '',
-        '# Crawlers IA legitimes',
     );
-    foreach ( graphin_ar_ai_bots() as $bot ) {
-        array_push( $legal_notice, 'User-agent: ' . $bot, 'Allow: /', '' );
-    }
-    array_pop( $legal_notice ); // pas de ligne vide finale
+    $legal_notice = array_merge( $legal_notice, graphin_ar_robots_block_lines() );
 
     // Sitemap natif WordPress (V0.2.19), absent si un plugin SEO le remplace.
     $sitemap = ( function_exists( 'get_sitemap_url' ) && isset( $GLOBALS['wp_rewrite'] ) ) ? get_sitemap_url( 'index' ) : false;
@@ -370,12 +364,36 @@ function graphin_ar_remove_dead_sitemaps( $robots ) {
 
     if ( ! $removed ) return;
 
-    $backup = $robots . '.graphin-bak';
-    if ( ! file_exists( $backup ) ) @copy( $robots, $backup );
-
     // Évite les lignes vides en double laissées par les retraits.
     $new = preg_replace( '/\n{3,}/', "\n\n", implode( "\n", $kept ) );
-    @file_put_contents( $robots, $new );
+    graphin_ar_write_robots_with_backup( $robots, $new );
+}
+
+/**
+ * Lignes communes du bloc robots IA : Content-Signal puis un groupe Allow par
+ * robot de graphin_ar_ai_bots(). Servent au fichier physique et au robots virtuel.
+ */
+function graphin_ar_robots_block_lines() {
+    $lines = array( 'Content-Signal: ' . GRAPHIN_AR_CONTENT_SIGNAL, '', '# Crawlers IA legitimes' );
+    foreach ( graphin_ar_ai_bots() as $bot ) {
+        $lines[] = 'User-agent: ' . $bot;
+        $lines[] = 'Allow: /';
+        $lines[] = '';
+    }
+    array_pop( $lines ); // pas de ligne vide finale
+    return $lines;
+}
+
+/**
+ * Réécrit robots.txt hors bloc après une copie robots.txt.graphin-bak.
+ * Règle unique : pas de copie, pas d'écriture.
+ *
+ * @return bool true si le fichier a été réécrit.
+ */
+function graphin_ar_write_robots_with_backup( $robots, $new ) {
+    $backup = $robots . '.graphin-bak';
+    if ( ! file_exists( $backup ) && ! @copy( $robots, $backup ) ) return false;
+    return false !== @file_put_contents( $robots, $new );
 }
 
 /**
@@ -445,7 +463,7 @@ function graphin_ar_strip_star_wp_dirs( $content ) {
  *
  * Copie robots.txt.graphin-bak avant la modification (si elle n'existe pas déjà) ;
  * sans copie, rien n'est modifié. Les lignes retirées sont journalisées dans
- * l'option graphin_ar_robots_repair et signalées une fois en admin.
+ * l'option graphin_ar_robots_repair et signalées une fois en admin (transient).
  */
 function graphin_ar_repair_star_group( $robots ) {
     $content = @file_get_contents( $robots );
@@ -454,17 +472,11 @@ function graphin_ar_repair_star_group( $robots ) {
     list( $new, $removed ) = graphin_ar_strip_star_wp_dirs( $content );
     if ( ! $removed ) return;
 
-    $backup = $robots . '.graphin-bak';
-    if ( ! file_exists( $backup ) ) @copy( $robots, $backup );
-    if ( ! file_exists( $backup ) ) return;
+    if ( ! graphin_ar_write_robots_with_backup( $robots, $new ) ) return;
 
-    if ( false === @file_put_contents( $robots, $new ) ) return;
-
-    update_option( 'graphin_ar_robots_repair', array(
-        'date'     => current_time( 'mysql' ),
-        'removed'  => $removed,
-        'notified' => 0,
-    ), false );
+    $log = array( 'date' => current_time( 'mysql' ), 'removed' => $removed );
+    update_option( 'graphin_ar_robots_repair', $log, false ); // journal
+    set_transient( 'graphin_ar_robots_repair_notice', $log );  // notice unique
 }
 
 /**
@@ -472,8 +484,9 @@ function graphin_ar_repair_star_group( $robots ) {
  */
 add_action( 'admin_notices', function() {
     if ( ! current_user_can( 'manage_options' ) ) return;
-    $log = get_option( 'graphin_ar_robots_repair' );
-    if ( empty( $log['removed'] ) || ! empty( $log['notified'] ) ) return;
+    $log = get_transient( 'graphin_ar_robots_repair_notice' );
+    if ( empty( $log['removed'] ) ) return;
+    delete_transient( 'graphin_ar_robots_repair_notice' );
 
     echo '<div class="notice notice-info is-dismissible"><p><strong>Graph’in Agent-Ready</strong> : '
         . 'robots.txt réparé le ' . esc_html( $log['date'] ) . '. Lignes retirées du groupe '
@@ -481,8 +494,6 @@ add_action( 'admin_notices', function() {
         . esc_html( implode( ' | ', $log['removed'] ) ) . '</code>. '
         . 'Copie de l’ancien fichier : <code>robots.txt.graphin-bak</code>.</p></div>';
 
-    $log['notified'] = 1;
-    update_option( 'graphin_ar_robots_repair', $log, false );
 } );
 
 /**

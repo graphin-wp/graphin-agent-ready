@@ -10,7 +10,7 @@ ajouter une entrée ici, puis Commit et Push dans GitHub Desktop.
 - Content-Signal passe à `search=yes, ai-input=yes, ai-train=yes` (robots.txt physique, robots virtuel et `auth.md`). Fin de la contradiction avec les robots d'entraînement (GPTBot, ClaudeBot, CCBot, Google-Extended) déjà en Allow. Le commentaire légal du bloc est réécrit en conséquence.
 - Liste des robots IA : ajout de `Claude-SearchBot` (recherche Anthropic), retrait de `Claude-Web` (absent de la documentation Anthropic). Une seule liste, `graphin_ar_ai_bots()`, sert au robots.txt physique et au robots virtuel.
 - Réparation du groupe `User-agent: *` hors du bloc du plugin : les lignes `Disallow: /wp-content/` et `Disallow: /wp-includes` (avec ou sans slash final) sont retirées. Elles empêchaient Googlebot de lire les images, le CSS et le JS (cas de graph-in.fr). Aucune autre ligne n'est touchée. Une copie `robots.txt.graphin-bak` est faite avant la modification, les lignes retirées sont gardées dans l'option `graphin_ar_robots_repair` et signalées une fois en admin.
-- Balise meta robots : ajout de `max-snippet:-1`, `max-image-preview:large` et `max-video-preview:-1` par le filtre `wp_robots`. Rien n'est ajouté sur une page en `noindex`, et une valeur déjà posée par un plugin SEO est gardée.
+- Balise meta robots : ajout de `max-snippet:-1` et `max-video-preview:-1` par le filtre `wp_robots` (`max-image-preview:large` vient déjà de WordPress). Rien n'est ajouté sur une page en `noindex`, et une valeur déjà posée par un plugin SEO est gardée.
 
 ## 0.2.21 (2026-11-09)
 
