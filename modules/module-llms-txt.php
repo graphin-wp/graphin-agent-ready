@@ -51,8 +51,8 @@ class Graphin_AR_Module_LLMS_Txt {
         $opts = graphin_ar_get_options();
         $limit = max( 5, min( 200, (int) $opts['llms_max_items'] ) );
 
-        $site_name = get_bloginfo( 'name' );
-        $tagline   = get_bloginfo( 'description' );
+        $site_name = Graphin_AR_Semantic_Extractor::clean_text( get_bloginfo( 'name' ) );
+        $tagline   = Graphin_AR_Semantic_Extractor::clean_text( get_bloginfo( 'description' ) );
         $home      = home_url( '/' );
 
         $out  = '# ' . $site_name . "\n\n";
@@ -114,7 +114,8 @@ class Graphin_AR_Module_LLMS_Txt {
 
         // Optionnel
         $out .= "## Optional\n\n";
-        $out .= '- [Plan du site](' . home_url( '/sitemap.xml' ) . ")\n";
+        $sitemap = function_exists( 'get_sitemap_url' ) ? get_sitemap_url( 'index' ) : false;
+        $out .= '- [Plan du site](' . ( $sitemap ? $sitemap : home_url( '/sitemap.xml' ) ) . ")\n";
         $out .= '- [Variante agent (JSON)](' . rest_url( GRAPHIN_AR_REST_NS . '/agent/' ) . ")\n";
 
         Graphin_AR_Cache_Manager::set( 'llmstxt', $out, HOUR_IN_SECONDS );
@@ -133,7 +134,7 @@ class Graphin_AR_Module_LLMS_Txt {
             'posts_per_page' => 200,
         ) );
 
-        $out  = '# ' . get_bloginfo( 'name' ) . " — corpus complet\n\n";
+        $out  = '# ' . Graphin_AR_Semantic_Extractor::clean_text( get_bloginfo( 'name' ) ) . " — corpus complet\n\n";
         $out .= '_Généré le ' . date_i18n( 'c' ) . "_\n\n---\n\n";
 
         foreach ( $items as $item ) {

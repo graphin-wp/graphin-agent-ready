@@ -48,7 +48,7 @@ class Graphin_AR_Semantic_Extractor {
             'type'         => $post->post_type,
             'slug'         => $post->post_name,
             'url'          => get_permalink( $post ),
-            'title'        => get_the_title( $post ),
+            'title'        => self::clean_text( get_the_title( $post ) ),
             'excerpt'      => self::get_excerpt( $post ),
             'content_text' => Graphin_AR_Content_Cleaner::to_text( $post->post_content ),
             'content_md'   => Graphin_AR_Content_Cleaner::to_markdown(
@@ -112,7 +112,7 @@ class Graphin_AR_Semantic_Extractor {
                 'type'     => $p->post_type,
                 'slug'     => $p->post_name,
                 'url'      => get_permalink( $p ),
-                'title'    => get_the_title( $p ),
+                'title'    => self::clean_text( get_the_title( $p ) ),
                 'excerpt'  => self::get_excerpt( $p ),
                 'modified' => mysql2date( 'c', $p->post_modified_gmt, false ),
             );
@@ -122,15 +122,46 @@ class Graphin_AR_Semantic_Extractor {
 
     /* -------------------- Helpers privés -------------------- */
 
+    /**
+     * Résumé d'une page pour llms.txt (V0.2.21).
+     * Ordre : description SEO saisie (SEO Bridge, Yoast, Rank Math, AIOSEO),
+     * puis extrait WordPress, puis début du contenu nettoyé.
+     */
     private static function get_excerpt( $post ) {
-        $excerpt = $post->post_excerpt;
-        if ( empty( $excerpt ) ) {
-            $excerpt = wp_trim_words(
-                wp_strip_all_tags( $post->post_content ),
-                40, '…'
-            );
+        $meta_keys = apply_filters( 'graphin_ar_description_meta_keys', array(
+            '_graphin_meta_desc',
+            '_yoast_wpseo_metadesc',
+            'rank_math_description',
+            '_aioseo_description',
+        ) );
+        foreach ( $meta_keys as $key ) {
+            $value = get_post_meta( $post->ID, $key, true );
+            if ( is_string( $value ) && trim( $value ) !== '' ) {
+                return self::clean_text( $value );
+            }
         }
-        return trim( $excerpt );
+
+        if ( ! empty( $post->post_excerpt ) ) {
+            return self::clean_text( $post->post_excerpt );
+        }
+
+        // Contenu : on retire scripts et styles, et on garde un espace entre
+        // les blocs pour ne pas coller les mots (« maison.Vue sur… »).
+        $html = preg_replace( '#<(script|style|noscript)\b[^>]*>.*?</\1>#is', ' ', (string) $post->post_content );
+        $html = preg_replace( '#<!--.*?-->#s', ' ', $html );
+        $html = preg_replace( '#</?(p|div|section|article|header|footer|figure|figcaption|h[1-6]|li|ul|ol|br|span|a|details|summary|blockquote|td|th|tr)\b[^>]*>#i', ' ', $html );
+        $text = self::clean_text( wp_strip_all_tags( strip_shortcodes( $html ) ) );
+
+        return wp_trim_words( $text, 40, '…' );
+    }
+
+    /**
+     * Texte brut lisible : entités HTML décodées, espaces réduits (V0.2.21).
+     */
+    public static function clean_text( $text ) {
+        $text = html_entity_decode( (string) $text, ENT_QUOTES | ENT_HTML5, 'UTF-8' );
+        $text = preg_replace( '/[\s\x{00A0}]+/u', ' ', $text );
+        return trim( $text );
     }
 
     private static function get_lang( $post ) {
