@@ -3,7 +3,7 @@
  * Plugin Name: Graph'in Agent-Ready
  * Plugin URI:  https://graph-in.fr/
  * Description: Optimise un site WordPress pour les agents IA (Claude, ChatGPT, Perplexity, Cursor…). Génère DOM nettoyé, Markdown, llms.txt, Schema.org et endpoints MCP/WebMCP.
- * Version:     0.2.20
+ * Version:     0.2.21
  * Author:      Graph'in
  * License:     GPLv2 or later
  * Text Domain: graphin-agent-ready
@@ -13,7 +13,7 @@ if ( ! defined( 'ABSPATH' ) ) {
     exit;
 }
 
-define( 'GRAPHIN_AR_VERSION', '0.2.20' );
+define( 'GRAPHIN_AR_VERSION', '0.2.21' );
 define( 'GRAPHIN_AR_PATH', plugin_dir_path( __FILE__ ) );
 define( 'GRAPHIN_AR_URL', plugin_dir_url( __FILE__ ) );
 define( 'GRAPHIN_AR_REST_NS', 'graphin/v1' );

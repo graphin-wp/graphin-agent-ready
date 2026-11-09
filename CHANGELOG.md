@@ -4,6 +4,14 @@ Chaque nouvelle version s'ajoute en haut de ce fichier. Pour publier :
 changer le numéro dans l'en-tête du fichier principal (Version: et la constante),
 ajouter une entrée ici, puis Commit et Push dans GitHub Desktop.
 
+## 0.2.21 (2026-11-09)
+
+- llms.txt, llms-full.txt, variante Markdown et JSON-LD : le résumé de chaque page reprend en priorité la description SEO saisie (SEO Bridge, puis Yoast, Rank Math, AIOSEO), puis l'extrait WordPress, puis le début du contenu.
+- Quand le résumé vient du contenu, les blocs sont séparés par un espace (les mots ne se collent plus, par exemple « maison.Vue »).
+- Les entités HTML sont décodées dans les titres, le nom du site et le slogan (plus de « &#039; » ni de « &amp; »).
+- Le lien « Plan du site » de llms.txt pointe vers le vrai sitemap de WordPress.
+- Nouveau filtre `graphin_ar_description_meta_keys` pour ajouter d'autres champs de description.
+
 ## 0.2.20 (2026-10-26)
 
 - Correction de la 0.2.19 : la réécriture du robots.txt après une mise à jour se faisait trop tôt (`plugins_loaded`), avant que WordPress puisse donner l'adresse du sitemap. Elle passe sur `init`.
