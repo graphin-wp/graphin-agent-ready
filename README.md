@@ -32,6 +32,7 @@ WordPress (posts, pages, WooCommerce…)
 | `/wp-json/graphin/v1/agent/{type}/{slug}` | DOM nettoyé d'une page (JSON) |
 | `/wp-json/graphin/v1/mcp/manifest` | Manifeste MCP |
 | `/wp-json/graphin/v1/mcp/call` | Dispatcher MCP (POST) |
+| `/wp-json/graphin/v1/bots-seen` | Journal des robots IA vus, IP vérifiées (GET, token obligatoire) |
 | `/{slug}.md` | Variante Markdown |
 | `/robots.txt` | Allow explicites bots IA |
 

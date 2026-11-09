@@ -3,7 +3,7 @@
  * Plugin Name: Graph'in Agent-Ready
  * Plugin URI:  https://graph-in.fr/
  * Description: Optimise un site WordPress pour les agents IA (Claude, ChatGPT, Perplexity, Cursor…). Génère DOM nettoyé, Markdown, llms.txt, Schema.org et endpoints MCP/WebMCP.
- * Version:     0.2.22
+ * Version:     0.2.23
  * Author:      Graph'in
  * License:     GPLv2 or later
  * Text Domain: graphin-agent-ready
@@ -13,7 +13,7 @@ if ( ! defined( 'ABSPATH' ) ) {
     exit;
 }
 
-define( 'GRAPHIN_AR_VERSION', '0.2.22' );
+define( 'GRAPHIN_AR_VERSION', '0.2.23' );
 define( 'GRAPHIN_AR_PATH', plugin_dir_path( __FILE__ ) );
 define( 'GRAPHIN_AR_URL', plugin_dir_url( __FILE__ ) );
 define( 'GRAPHIN_AR_REST_NS', 'graphin/v1' );
@@ -22,32 +22,46 @@ define( 'GRAPHIN_AR_REST_NS', 'graphin/v1' );
 define( 'GRAPHIN_AR_CONTENT_SIGNAL', 'search=yes, ai-input=yes, ai-train=yes' );
 
 /**
- * Crawlers IA autorisés explicitement (V0.2.22 : liste unique).
+ * Registre unique des robots (V0.2.23) : nom => [ opérateur, source d'IP, robots.txt, User-Agent ].
  *
- * Utilisée par le bloc du robots.txt physique et par le filtre robots_txt
- * du robots virtuel (module-robots.php).
+ * - source d'IP : clé de Graphin_AR_Bot_Log::sources(), ou null si l'opérateur
+ *   ne publie pas de plages.
+ * - robots.txt : true si le robot reçoit son groupe Allow dans le bloc du plugin.
+ * - User-Agent : false pour les jetons robots.txt seuls (Google-Extended,
+ *   Applebot-Extended), qu'aucune requête ne porte : le journal les ignore.
+ */
+function graphin_ar_bot_registry() {
+    return array(
+        'GPTBot'             => array( 'OpenAI', 'openai-gptbot', true, true ),       // entraînement
+        'ChatGPT-User'       => array( 'OpenAI', 'openai-user', true, true ),         // requête utilisateur
+        'OAI-SearchBot'      => array( 'OpenAI', 'openai-search', true, true ),       // recherche
+        'ClaudeBot'          => array( 'Anthropic', 'anthropic', true, true ),        // entraînement
+        'Claude-User'        => array( 'Anthropic', 'anthropic', true, true ),        // requête utilisateur
+        'Claude-SearchBot'   => array( 'Anthropic', 'anthropic', true, true ),        // recherche
+        'PerplexityBot'      => array( 'Perplexity', 'perplexity-bot', true, true ),  // recherche
+        'Perplexity-User'    => array( 'Perplexity', 'perplexity-user', true, true ), // requête utilisateur
+        'Google-Extended'    => array( 'Google', null, true, false ),                 // IA générative (jeton)
+        'GoogleOther'        => array( 'Google', 'google', true, true ),              // usages divers
+        'Applebot'           => array( 'Apple', null, true, true ),
+        'Applebot-Extended'  => array( 'Apple', null, true, false ),                  // IA (jeton)
+        'CCBot'              => array( 'Common Crawl', null, true, true ),
+        'cohere-ai'          => array( 'Cohere', null, true, true ),
+        'Bytespider'         => array( 'ByteDance', null, true, true ),
+        'Diffbot'            => array( 'Diffbot', null, true, true ),
+        'Amazonbot'          => array( 'Amazon', null, true, true ),
+        'meta-externalagent' => array( 'Meta', null, true, true ),
+        // Moteurs : suivis par le journal, pas de groupe dans le bloc robots.txt
+        'Googlebot'          => array( 'Google', 'google', false, true ),
+        'bingbot'            => array( 'Microsoft', 'bing', false, true ),
+    );
+}
+
+/**
+ * Crawlers IA autorisés explicitement dans robots.txt (bloc physique et
+ * robots virtuel), tirés du registre.
  */
 function graphin_ar_ai_bots() {
-    return array(
-        'GPTBot',             // OpenAI, entraînement
-        'ChatGPT-User',       // OpenAI, requête utilisateur
-        'OAI-SearchBot',      // OpenAI, recherche
-        'ClaudeBot',          // Anthropic, entraînement
-        'Claude-User',        // Anthropic, requête utilisateur
-        'Claude-SearchBot',   // Anthropic, recherche
-        'PerplexityBot',      // Perplexity, recherche
-        'Perplexity-User',    // Perplexity, requête utilisateur
-        'Google-Extended',    // Google, IA générative
-        'GoogleOther',        // Google, usages divers
-        'Applebot',           // Apple
-        'Applebot-Extended',  // Apple, IA
-        'CCBot',              // Common Crawl
-        'cohere-ai',          // Cohere
-        'Bytespider',         // ByteDance
-        'Diffbot',            // Diffbot
-        'Amazonbot',          // Amazon
-        'meta-externalagent', // Meta
-    );
+    return array_keys( array_filter( graphin_ar_bot_registry(), function( $b ) { return $b[2]; } ) );
 }
 
 /**
@@ -62,6 +76,7 @@ function graphin_ar_bootstrap() {
     require_once GRAPHIN_AR_PATH . 'includes/class-cache-manager.php';
     require_once GRAPHIN_AR_PATH . 'includes/class-rest-controller.php';
     require_once GRAPHIN_AR_PATH . 'includes/class-static-mirror.php';
+    require_once GRAPHIN_AR_PATH . 'includes/class-bot-log.php';
 
     // Modules
     require_once GRAPHIN_AR_PATH . 'modules/module-agent-dom.php';
@@ -78,6 +93,7 @@ function graphin_ar_bootstrap() {
     // Admin
     if ( is_admin() ) {
         require_once GRAPHIN_AR_PATH . 'admin/settings-page.php';
+        require_once GRAPHIN_AR_PATH . 'admin/bots-page.php';
     }
 
     // Cache : invalidation à chaque save_post
@@ -100,6 +116,8 @@ function graphin_ar_bootstrap() {
     Graphin_AR_Module_Agent_Discovery::init();
     // Manifestes .well-known en fichiers statiques (après les modules : il lit leurs builders)
     Graphin_AR_Static_Mirror::init();
+    // Journal des robots IA (V0.2.23) : toujours actif, coût nul pour un humain
+    Graphin_AR_Bot_Log::init();
 }
 add_action( 'plugins_loaded', 'graphin_ar_bootstrap' );
 
@@ -164,6 +182,7 @@ register_deactivation_hook( __FILE__, function() {
     Graphin_AR_Module_Auth_Discovery::delete_auth_md_file();
     // Supprimer les manifestes statiques de /.well-known/
     Graphin_AR_Static_Mirror::remove();
+    Graphin_AR_Bot_Log::unschedule();
     flush_rewrite_rules();
 } );
 
