@@ -312,8 +312,7 @@ function graphin_ar_insert_robots_txt() {
 
     // Si le fichier n'existe pas, on le crée avec le contenu de base WordPress
     if ( ! file_exists( $robots ) ) {
-        $base = "User-agent: *\nDisallow: /wp-admin/\nAllow: /wp-admin/admin-ajax.php\n";
-        file_put_contents( $robots, $base );
+        file_put_contents( $robots, graphin_ar_default_robots() );
     }
 
     // Réparation du groupe User-agent: * hors bloc, avant toute écriture (V0.2.22).
