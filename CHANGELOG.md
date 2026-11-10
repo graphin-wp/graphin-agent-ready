@@ -13,6 +13,7 @@ ajouter une entrée ici, puis Commit et Push dans GitHub Desktop.
 - Nouvelle page Réglages > Robots vus, avec l'état des plages d'IP et un bouton pour les relire.
 - Nouvel endpoint `GET /wp-json/graphin/v1/bots-seen` pour la console. Le token MCP est obligatoire : sans token réglé sur le site, la route répond 401.
 - Limite : seules les requêtes qui atteignent PHP sont vues. Une page servie par un cache ou un fichier statique (robots.txt, `.well-known`) n'apparaît pas dans le journal.
+- Correctif de mise à jour (trouvé sur Bouyer Peinture, `/llms.txt` en 404) : `graphin_ar_version` n'est plus notée qu'après `flush_rewrite_rules()`. Avant, si la requête plantait entre les deux pendant le remplacement des fichiers, la version passait pour à jour et les règles de réécriture n'étaient jamais rechargées. Un verrou d'une minute évite que les requêtes simultanées refassent le travail. L'activation efface la version, la requête suivante fait le flush complet (son ancien rappel sur `init` n'était jamais appelé).
 
 ## 0.2.22 (2026-11-09)
 

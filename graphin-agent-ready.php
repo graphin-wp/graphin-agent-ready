@@ -156,23 +156,14 @@ function graphin_ar_get_options() {
 }
 
 /**
- * Activation : régénération des permaliens + injection .htaccess
+ * Activation : la version est effacée, la requête suivante fait tout le
+ * travail de mise à jour ci-dessous (.htaccess, clés, robots.txt, flush).
+ * L'activation tourne après init : un add_action( 'init' ) posé ici ne
+ * serait jamais appelé (V0.2.23).
  */
 register_activation_hook( __FILE__, function() {
     add_option( 'graphin_ar_options', array(), '', false );
-    // Vider OPcache pour forcer la recompilation des modules (évite de servir
-    // l'ancien bytecode après une mise à jour sur hébergement mutualisé)
-    if ( function_exists( 'opcache_reset' ) ) {
-        @opcache_reset();
-    }
-    graphin_ar_insert_htaccess();
-    graphin_ar_insert_robots_txt();
-    graphin_ar_generate_signing_keys();
-    add_action( 'init', function() {
-        // Créer le fichier physique auth.md dès l'activation
-        Graphin_AR_Module_Auth_Discovery::ensure_auth_md_file();
-        flush_rewrite_rules();
-    }, 999 );
+    delete_option( 'graphin_ar_version' );
 } );
 
 register_deactivation_hook( __FILE__, function() {
@@ -186,22 +177,28 @@ register_deactivation_hook( __FILE__, function() {
     flush_rewrite_rules();
 } );
 
+/**
+ * Mise à jour : la version n'est notée qu'après flush_rewrite_rules() (V0.2.23).
+ * Une requête qui plante avant laisse la version ancienne : le travail est
+ * refait, au plus une fois par minute grâce au verrou.
+ */
 add_action( 'plugins_loaded', function() {
-    $stored_version = get_option( 'graphin_ar_version', '0' );
-    if ( $stored_version !== GRAPHIN_AR_VERSION ) {
-        update_option( 'graphin_ar_version', GRAPHIN_AR_VERSION );
-        // Nouvelle version détectée → vider OPcache pour recompiler les modules
-        if ( function_exists( 'opcache_reset' ) ) {
-            @opcache_reset();
-        }
-        graphin_ar_insert_htaccess();
-        graphin_ar_generate_signing_keys();
-        add_action( 'init', function() {
-            // robots.txt après init : get_sitemap_url() a besoin de $wp_rewrite (V0.2.20)
-            graphin_ar_insert_robots_txt();
-            flush_rewrite_rules();
-        }, 999 );
+    if ( get_option( 'graphin_ar_version', '0' ) === GRAPHIN_AR_VERSION ) return;
+    if ( get_transient( 'graphin_ar_upgrading' ) ) return;
+    set_transient( 'graphin_ar_upgrading', 1, MINUTE_IN_SECONDS );
+    // Nouvelle version détectée → vider OPcache pour recompiler les modules
+    if ( function_exists( 'opcache_reset' ) ) {
+        @opcache_reset();
     }
+    graphin_ar_insert_htaccess();
+    graphin_ar_generate_signing_keys();
+    add_action( 'init', function() {
+        // robots.txt après init : get_sitemap_url() a besoin de $wp_rewrite (V0.2.20)
+        graphin_ar_insert_robots_txt();
+        flush_rewrite_rules();
+        update_option( 'graphin_ar_version', GRAPHIN_AR_VERSION );
+        delete_transient( 'graphin_ar_upgrading' );
+    }, 999 );
 }, 1 );
 
 /**
