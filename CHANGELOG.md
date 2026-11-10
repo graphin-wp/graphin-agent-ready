@@ -4,6 +4,14 @@ Chaque nouvelle version s'ajoute en haut de ce fichier. Pour publier :
 changer le numéro dans l'en-tête du fichier principal (Version: et la constante),
 ajouter une entrée ici, puis Commit et Push dans GitHub Desktop.
 
+## 0.2.24 (2026-11-10)
+
+- Sitemap WordPress aligné sur robots.txt : une URL interdite à Googlebot sort du sitemap natif (`wp-sitemap.xml`). Cas de départ : graph-in.fr, où `Disallow: /category/` contredisait le sitemap des catégories, signalé en orange par la console. robots.txt reste maître, le sitemap le suit.
+- Couvre les contenus (articles, pages, types personnalisés), les taxonomies (catégories, étiquettes) et les auteurs. Une liste entièrement interdite disparaît aussi de l'index du sitemap.
+- Lecture du robots.txt servi : le fichier physique s'il existe, sinon le robots virtuel de WordPress. Règles de la RFC 9309, comme la sonde de la console : groupe propre de Googlebot s'il existe, sinon `*`, règle la plus longue gagnante, Allow en cas d'égalité, jokers `*` et `$`.
+- Coût : ne tourne que pendant la génération d'un sitemap, et rien n'est calculé si robots.txt n'a aucun Disallow pour Googlebot. Au-delà de 5 000 éléments dans une liste, pas de contrôle URL par URL.
+- Les sitemaps de Yoast et de Rank Math ne sont pas touchés : ils ont leurs propres réglages d'exclusion.
+
 ## 0.2.23 (2026-11-10)
 
 - Journal des robots IA et moteurs : Googlebot, GoogleOther, bingbot, OAI-SearchBot, ChatGPT-User, GPTBot, Claude-SearchBot, Claude-User, ClaudeBot, PerplexityBot, Perplexity-User, plus les autres robots de la liste du robots.txt. Détection par User-Agent, puis l'adresse IP est comparée aux plages officielles de chaque opérateur : `vérifié`, `imposteur` (le User-Agent ment) ou `inconnu` (pas de liste publiée, ou IP masquée par un CDN quand « trust proxy » est éteint).
