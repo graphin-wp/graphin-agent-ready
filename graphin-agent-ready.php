@@ -180,7 +180,9 @@ register_deactivation_hook( __FILE__, function() {
 /**
  * Mise à jour : la version n'est notée qu'après flush_rewrite_rules() (V0.2.23).
  * Une requête qui plante avant laisse la version ancienne : le travail est
- * refait, au plus une fois par minute grâce au verrou.
+ * refait, au plus une fois par minute grâce au verrou. La fin passe sur
+ * wp_loaded : avant ce hook, WordPress reporte le flush à wp_loaded, et la
+ * version aurait été notée avant le vrai flush.
  */
 add_action( 'plugins_loaded', function() {
     if ( get_option( 'graphin_ar_version', '0' ) === GRAPHIN_AR_VERSION ) return;
@@ -192,13 +194,13 @@ add_action( 'plugins_loaded', function() {
     }
     graphin_ar_insert_htaccess();
     graphin_ar_generate_signing_keys();
-    add_action( 'init', function() {
+    add_action( 'wp_loaded', function() {
         // robots.txt après init : get_sitemap_url() a besoin de $wp_rewrite (V0.2.20)
         graphin_ar_insert_robots_txt();
         flush_rewrite_rules();
         update_option( 'graphin_ar_version', GRAPHIN_AR_VERSION );
         delete_transient( 'graphin_ar_upgrading' );
-    }, 999 );
+    } );
 }, 1 );
 
 /**
@@ -209,9 +211,7 @@ add_action( 'plugins_loaded', function() {
  * est fait en admin seulement, donc sans coût pour les visiteurs.
  */
 add_action( 'admin_init', function() {
-    if ( ! function_exists( 'get_home_path' ) ) {
-        require_once ABSPATH . 'wp-admin/includes/file.php';
-    }
+    graphin_ar_load_file_api();
     $htaccess = get_home_path() . '.htaccess';
     if ( ! file_exists( $htaccess ) ) return;
     $content = @file_get_contents( $htaccess );
@@ -219,6 +219,20 @@ add_action( 'admin_init', function() {
         graphin_ar_insert_htaccess();
     }
 } );
+
+/**
+ * Charge insert_with_markers() (misc.php) et get_home_path() (file.php),
+ * absents d'une visite et de plugins_loaded (V0.2.23). Sans file.php, la
+ * mise à jour partait en erreur fatale avant le flush des règles.
+ */
+function graphin_ar_load_file_api() {
+    if ( ! function_exists( 'insert_with_markers' ) ) {
+        require_once ABSPATH . 'wp-admin/includes/misc.php';
+    }
+    if ( ! function_exists( 'get_home_path' ) ) {
+        require_once ABSPATH . 'wp-admin/includes/file.php';
+    }
+}
 
 /**
  * Insère le bloc Link headers dans le .htaccess via l'API WordPress.
@@ -231,9 +245,7 @@ add_action( 'admin_init', function() {
  * headers PHP — sans aucune intervention manuelle de l'utilisateur.
  */
 function graphin_ar_insert_htaccess() {
-    if ( ! function_exists( 'insert_with_markers' ) ) {
-        require_once ABSPATH . 'wp-admin/includes/misc.php';
-    }
+    graphin_ar_load_file_api();
 
     $htaccess = get_home_path() . '.htaccess';
     if ( ! file_exists( $htaccess ) ) return;
@@ -270,9 +282,7 @@ function graphin_ar_insert_htaccess() {
  * Supprime proprement le bloc Graph'in du .htaccess à la désactivation.
  */
 function graphin_ar_remove_htaccess() {
-    if ( ! function_exists( 'insert_with_markers' ) ) {
-        require_once ABSPATH . 'wp-admin/includes/misc.php';
-    }
+    graphin_ar_load_file_api();
     $htaccess = get_home_path() . '.htaccess';
     if ( ! file_exists( $htaccess ) ) return;
     insert_with_markers( $htaccess, 'Graph\'in Agent-Ready', array() );
@@ -296,9 +306,7 @@ function graphin_ar_remove_htaccess() {
  * (graphin_ar_repair_star_group).
  */
 function graphin_ar_insert_robots_txt() {
-    if ( ! function_exists( 'insert_with_markers' ) ) {
-        require_once ABSPATH . 'wp-admin/includes/misc.php';
-    }
+    graphin_ar_load_file_api();
 
     $robots = get_home_path() . 'robots.txt';
 
@@ -516,9 +524,7 @@ add_action( 'admin_notices', function() {
  * Supprime proprement le bloc Graph'in du robots.txt à la désactivation.
  */
 function graphin_ar_remove_robots_txt() {
-    if ( ! function_exists( 'insert_with_markers' ) ) {
-        require_once ABSPATH . 'wp-admin/includes/misc.php';
-    }
+    graphin_ar_load_file_api();
     $robots = get_home_path() . 'robots.txt';
     if ( ! file_exists( $robots ) ) return;
     insert_with_markers( $robots, 'Graph\'in Agent-Ready', array() );

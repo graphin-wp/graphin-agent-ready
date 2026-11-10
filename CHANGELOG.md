@@ -13,7 +13,10 @@ ajouter une entrée ici, puis Commit et Push dans GitHub Desktop.
 - Nouvelle page Réglages > Robots vus, avec l'état des plages d'IP et un bouton pour les relire.
 - Nouvel endpoint `GET /wp-json/graphin/v1/bots-seen` pour la console. Le token MCP est obligatoire : sans token réglé sur le site, la route répond 401.
 - Limite : seules les requêtes qui atteignent PHP sont vues. Une page servie par un cache ou un fichier statique (robots.txt, `.well-known`) n'apparaît pas dans le journal.
-- Correctif de mise à jour (trouvé sur Bouyer Peinture, `/llms.txt` en 404) : `graphin_ar_version` n'est plus notée qu'après `flush_rewrite_rules()`. Avant, si la requête plantait entre les deux pendant le remplacement des fichiers, la version passait pour à jour et les règles de réécriture n'étaient jamais rechargées. Un verrou d'une minute évite que les requêtes simultanées refassent le travail. L'activation efface la version, la requête suivante fait le flush complet (son ancien rappel sur `init` n'était jamais appelé).
+- Correctif de mise à jour (trouvé sur Bouyer Peinture, `/llms.txt` en 404). Deux causes, reproduites sur un site Local :
+  - `graphin_ar_insert_htaccess()` et les fonctions robots.txt appelaient `get_home_path()` sans charger `wp-admin/includes/file.php`. Au premier chargement d'une nouvelle version, la routine de mise à jour partait en erreur fatale. Une seule fonction, `graphin_ar_load_file_api()`, charge maintenant `misc.php` et `file.php` pour les quatre fonctions.
+  - `graphin_ar_version` était notée avant le flush des règles. Elle l'est maintenant après, sur `wp_loaded` (avant ce hook, WordPress reporte le flush à `wp_loaded`). Une requête qui plante laisse l'ancienne version, et une requête suivante refait tout. Un verrou d'une minute évite que les requêtes simultanées refassent le travail.
+- Activation : la version est effacée, la première requête qui suit fait le flush complet. L'ancien rappel sur `init` posé à l'activation n'était jamais appelé, car l'activation tourne après `init`.
 
 ## 0.2.22 (2026-11-09)
 
