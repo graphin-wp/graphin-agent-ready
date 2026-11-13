@@ -14,7 +14,7 @@ WordPress (posts, pages, WooCommerce…)
 │ nettoyé  │          │          │ .org     │ WebMCP   │
 └──────────┴──────────┴──────────┴──────────┴──────────┘
             +
-   robots.txt étendu pour bots IA
+   robots.txt étendu pour bots IA, sitemap WordPress aligné sur robots.txt
 ```
 
 ## Installation
