@@ -3,7 +3,7 @@
  * Plugin Name: Graph'in Agent-Ready
  * Plugin URI:  https://graph-in.fr/
  * Description: Optimise un site WordPress pour les agents IA (Claude, ChatGPT, Perplexity, Cursor…). Génère DOM nettoyé, Markdown, llms.txt, Schema.org et endpoints MCP/WebMCP.
- * Version:     0.2.24
+ * Version:     0.2.25
  * Author:      Graph'in
  * License:     GPLv2 or later
  * Text Domain: graphin-agent-ready
@@ -13,10 +13,40 @@ if ( ! defined( 'ABSPATH' ) ) {
     exit;
 }
 
-define( 'GRAPHIN_AR_VERSION', '0.2.24' );
+define( 'GRAPHIN_AR_VERSION', '0.2.25' );
 define( 'GRAPHIN_AR_PATH', plugin_dir_path( __FILE__ ) );
 define( 'GRAPHIN_AR_URL', plugin_dir_url( __FILE__ ) );
 define( 'GRAPHIN_AR_REST_NS', 'graphin/v1' );
+
+/*
+ * Fiche d'identité du site commune aux extensions Graph'in (V0.2.25) : nom,
+ * logo, adresse et téléphone viennent de Réglages > Identité du site. Les
+ * anciens champs d'Agent-Ready y sont repris une fois (graphin_ar_legacy_identity).
+ */
+require_once GRAPHIN_AR_PATH . 'includes/graphin-identity/load.php';
+graphin_identity_use( 'agent-ready' );
+add_filter( 'graphin_identity_legacy_agent-ready', 'graphin_ar_legacy_identity' );
+
+/**
+ * Anciens champs Schema.org d'Agent-Ready (0.2.24 et avant), repris une seule
+ * fois par la fiche en saisie manuelle, sans écraser une saisie existante.
+ * L'adresse est découpée en rue, code postal, ville et pays ; elle n'est reprise
+ * que si la fiche n'a encore aucune partie d'adresse saisie, pour ne pas
+ * mélanger deux adresses.
+ */
+function graphin_ar_legacy_identity( $values ) {
+    $o = get_option( 'graphin_ar_options', array() );
+    if ( ! is_array( $o ) ) return $values;
+
+    foreach ( array( 'org_name' => 'org_name', 'org_logo' => 'logo', 'org_phone' => 'phone' ) as $opt => $field ) {
+        if ( ! empty( $o[ $opt ] ) ) $values[ $field ] = $o[ $opt ];
+    }
+    $manual = Graphin_Identity::manual();
+    if ( ! empty( $o['org_address'] ) && empty( $manual['street'] ) && empty( $manual['postal_code'] ) && empty( $manual['city'] ) ) {
+        $values = array_merge( $values, Graphin_Identity::split_address( $o['org_address'] ) );
+    }
+    return $values;
+}
 
 // Signaux de contenu (V0.2.22) : le but est d'être cité, l'entraînement est autorisé.
 define( 'GRAPHIN_AR_CONTENT_SIGNAL', 'search=yes, ai-input=yes, ai-train=yes' );
@@ -134,13 +164,10 @@ function graphin_ar_get_options() {
         'enable_robots'    => 1,
         'enable_wellknown' => 1,
         'enable_webmcp'    => 1,
-        // Métadonnées site (Schema.org)
-        'org_name'         => '',
-        'org_logo'         => '',
-        'org_address'      => '',
-        'org_phone'        => '',
         // Anti-conflit Yoast / Rank Math
         'schema_complement_mode' => 1,
+        // LocalBusiness sur l'accueil (V0.2.25)
+        'local_business'   => 0,
         // Limites
         'llms_max_items'   => 50,
         'daily_quota'      => 5000,
@@ -153,6 +180,20 @@ function graphin_ar_get_options() {
     );
     $stored = get_option( 'graphin_ar_options', array() );
     return wp_parse_args( $stored, $defaults );
+}
+
+/**
+ * Case LocalBusiness (V0.2.25) : jusqu'en 0.2.24, le LocalBusiness partait dès
+ * qu'une adresse était saisie dans Agent-Ready. La case prend cette valeur une
+ * fois, à la mise à jour. Les anciens champs org_* restent en base pour un
+ * retour à la 0.2.24.
+ */
+function graphin_ar_migrate_local_business() {
+    $o = get_option( 'graphin_ar_options', array() );
+    if ( is_array( $o ) && ! isset( $o['local_business'] ) ) {
+        $o['local_business'] = empty( $o['org_address'] ) ? 0 : 1;
+        update_option( 'graphin_ar_options', $o );
+    }
 }
 
 /**
@@ -186,6 +227,8 @@ register_deactivation_hook( __FILE__, function() {
  */
 add_action( 'plugins_loaded', function() {
     if ( get_option( 'graphin_ar_version', '0' ) === GRAPHIN_AR_VERSION ) return;
+    // Avant le verrou : aucune requête de la période de mise à jour ne voit les réglages sans la case.
+    graphin_ar_migrate_local_business();
     if ( get_transient( 'graphin_ar_upgrading' ) ) return;
     set_transient( 'graphin_ar_upgrading', 1, MINUTE_IN_SECONDS );
     // Nouvelle version détectée → vider OPcache pour recompiler les modules

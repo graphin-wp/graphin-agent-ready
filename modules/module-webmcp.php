@@ -33,14 +33,12 @@ class Graphin_AR_Module_WebMCP {
         // Le script tient en quelques Ko ; minified par 10Web automatiquement
         $rest_call_url = esc_url_raw( rest_url( GRAPHIN_AR_REST_NS . '/mcp/call' ) );
         $rest_agent_url = esc_url_raw( rest_url( GRAPHIN_AR_REST_NS . '/agent' ) );
-        $site_name      = wp_strip_all_tags( get_bloginfo( 'name' ) );
 
-        // Récupération des coordonnées si configurées dans l'admin
-        $opts = graphin_ar_get_options();
+        // Coordonnées de la fiche d'identité du site (V0.2.25)
         $contact = array(
-            'name'    => ! empty( $opts['org_name'] ) ? $opts['org_name'] : $site_name,
-            'phone'   => isset( $opts['org_phone'] ) ? $opts['org_phone'] : '',
-            'address' => isset( $opts['org_address'] ) ? $opts['org_address'] : '',
+            'name'    => (string) graphin_identity_get( 'org_name' ),
+            'phone'   => (string) graphin_identity_get( 'phone' ),
+            'address' => Graphin_Identity::address_text(),
             'url'     => home_url( '/' ),
         );
         $contact_json = wp_json_encode( $contact, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES );
