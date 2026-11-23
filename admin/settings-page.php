@@ -74,10 +74,11 @@ class Graphin_AR_Admin {
         $clean['schema_complement_mode'] = ! empty( $input['schema_complement_mode'] ) ? 1 : 0;
         $clean['trust_proxy']      = ! empty( $input['trust_proxy'] ) ? 1 : 0;
         $clean['enable_log']       = ! empty( $input['enable_log'] ) ? 1 : 0;
-        $clean['org_name']    = sanitize_text_field( $input['org_name'] ?? '' );
-        $clean['org_logo']    = esc_url_raw( $input['org_logo'] ?? '' );
-        $clean['org_address'] = sanitize_text_field( $input['org_address'] ?? '' );
-        $clean['org_phone']   = sanitize_text_field( $input['org_phone'] ?? '' );
+        $clean['local_business']   = ! empty( $input['local_business'] ) ? 1 : 0;
+        // Anciens champs Schema.org (0.2.24) : repris par la fiche d'identité, gardés tels quels pour un retour arrière.
+        foreach ( array( 'org_name', 'org_logo', 'org_address', 'org_phone' ) as $key ) {
+            $clean[ $key ] = isset( $existing[ $key ] ) ? (string) $existing[ $key ] : '';
+        }
         $clean['llms_max_items'] = max( 5, min( 200, (int) ( $input['llms_max_items'] ?? 50 ) ) );
         $clean['daily_quota']    = max( 100, min( 100000, (int) ( $input['daily_quota'] ?? 5000 ) ) );
 
@@ -247,25 +248,24 @@ class Graphin_AR_Admin {
                         </td>
                     </tr>
                     <tr>
-                        <th><label for="org_name">Nom de l'organisation</label></th>
-                        <td><input type="text" id="org_name" name="graphin_ar_options[org_name]"
-                                   class="regular-text" value="<?php echo esc_attr( $opts['org_name'] ); ?>"
-                                   placeholder="<?php echo esc_attr( get_bloginfo( 'name' ) ); ?>" /></td>
+                        <th>LocalBusiness</th>
+                        <td>
+                            <label>
+                                <input type="checkbox" name="graphin_ar_options[local_business]"
+                                       value="1" <?php checked( ! empty( $opts['local_business'] ) ); ?> />
+                                Publier un LocalBusiness sur l'accueil (commerce ou cabinet qui reçoit à une adresse)
+                            </label>
+                            <?php if ( ! empty( $opts['local_business'] ) && ! Graphin_Identity::postal_address() ) : ?>
+                                <p class="description">La fiche d'identité n'a pas d'adresse : rien n'est publié tant qu'elle est vide.</p>
+                            <?php endif; ?>
+                        </td>
                     </tr>
                     <tr>
-                        <th><label for="org_logo">URL logo</label></th>
-                        <td><input type="url" id="org_logo" name="graphin_ar_options[org_logo]"
-                                   class="regular-text" value="<?php echo esc_attr( $opts['org_logo'] ); ?>" /></td>
-                    </tr>
-                    <tr>
-                        <th><label for="org_address">Adresse</label></th>
-                        <td><input type="text" id="org_address" name="graphin_ar_options[org_address]"
-                                   class="regular-text" value="<?php echo esc_attr( $opts['org_address'] ); ?>" /></td>
-                    </tr>
-                    <tr>
-                        <th><label for="org_phone">Téléphone</label></th>
-                        <td><input type="text" id="org_phone" name="graphin_ar_options[org_phone]"
-                                   class="regular-text" value="<?php echo esc_attr( $opts['org_phone'] ); ?>" /></td>
+                        <th>Identité du site</th>
+                        <td>
+                            <?php echo Graphin_Identity_Admin::summary( array( 'org_name', 'logo', 'street', 'postal_code', 'city', 'country', 'phone', 'email' ) ); // phpcs:ignore ?>
+                            <p class="description">Organization, LocalBusiness et WebMCP publient ces valeurs, tirées de la fiche commune aux extensions Graph'in.</p>
+                        </td>
                     </tr>
                 </table>
 

@@ -17,6 +17,10 @@ WordPress (posts, pages, WooCommerce…)
    robots.txt étendu pour bots IA, sitemap WordPress aligné sur robots.txt
 ```
 
+## Fiche d'identité du site
+
+Nom, organisation, logo, adresse, téléphone et e-mail publiés par le module Schema.org (Organization, LocalBusiness) et par WebMCP viennent d'une bibliothèque commune aux extensions Graph'in, embarquée dans `includes/graphin-identity/` (voir son README). Écran : Réglages → Identité du site.
+
 ## Installation
 
 1. WP Admin → Extensions → Téléverser → choisir le ZIP → activer

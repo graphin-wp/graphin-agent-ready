@@ -64,7 +64,7 @@ class Graphin_AR_Module_Schema {
 
         // 1. Organization — site-wide
         if ( ! $complement || ! self::type_exists( 'Organization', $existing ) ) {
-            $org = self::organization( $opts );
+            $org = self::organization();
             if ( $org ) $blocks[] = $org;
         }
 
@@ -104,10 +104,11 @@ class Graphin_AR_Module_Schema {
             }
         }
 
-        // 4. LocalBusiness sur l'accueil si adresse renseignée
-        if ( ! empty( $opts['org_address'] ) && is_front_page()
+        // 4. LocalBusiness sur l'accueil si la case est cochée et la fiche a une adresse (V0.2.25)
+        if ( ! empty( $opts['local_business'] ) && is_front_page()
              && ( ! $complement || ! self::any_type_exists( self::local_business_types(), $existing ) ) ) {
-            $blocks[] = self::local_business( $opts );
+            $business = self::local_business();
+            if ( $business ) $blocks[] = $business;
         }
 
         if ( empty( $blocks ) ) return;
@@ -218,33 +219,34 @@ class Graphin_AR_Module_Schema {
         );
     }
 
-    /* -------------------- Schémas individuels (inchangés) -------------------- */
+    /* -------------------- Schémas individuels -------------------- */
 
-    private static function organization( $opts ) {
-        $name = ! empty( $opts['org_name'] ) ? $opts['org_name'] : get_bloginfo( 'name' );
-        if ( empty( $name ) ) return null;
+    /**
+     * Organization tirée de la fiche d'identité (V0.2.25) : nom (la fiche
+     * reprend le nom du site s'il n'y en a pas d'autre), logo, raison sociale,
+     * SIRET, TVA, adresse, téléphone, e-mail, profils.
+     */
+    private static function organization() {
+        $name = (string) graphin_identity_get( 'org_name' );
+        if ( '' === $name ) return null;
         $out = array(
             '@context' => 'https://schema.org',
             '@type'    => 'Organization',
             'name'     => $name,
             'url'      => home_url( '/' ),
         );
-        if ( ! empty( $opts['org_logo'] ) ) {
-            $out['logo'] = $opts['org_logo'];
-        } else {
-            $custom_logo = get_theme_mod( 'custom_logo' );
-            if ( $custom_logo ) {
-                $img = wp_get_attachment_image_src( $custom_logo, 'full' );
-                if ( $img ) $out['logo'] = $img[0];
-            }
-        }
-        if ( ! empty( $opts['org_phone'] ) ) {
+        $logo = Graphin_Identity::logo_url();
+        if ( '' !== $logo ) $out['logo'] = $logo;
+        $out = array_merge( $out, Graphin_Identity::schema_properties() );
+        if ( ! empty( $out['telephone'] ) ) {
             $out['contactPoint'] = array(
                 '@type' => 'ContactPoint',
-                'telephone' => $opts['org_phone'],
+                'telephone' => $out['telephone'],
                 'contactType' => 'customer service',
             );
         }
+        $same_as = (array) graphin_identity_get( 'same_as', array() );
+        if ( $same_as ) $out['sameAs'] = array_values( $same_as );
         return $out;
     }
 
@@ -354,14 +356,25 @@ class Graphin_AR_Module_Schema {
         return $out;
     }
 
-    private static function local_business( $opts ) {
-        return array(
+    /**
+     * LocalBusiness de l'accueil (V0.2.25), lu dans la fiche d'identité :
+     * adresse en PostalAddress (rue, code postal, ville, pays), téléphone
+     * international, e-mail, raison sociale et SIRET, logo en image. Sans
+     * adresse dans la fiche, rien n'est publié (l'adresse est obligatoire
+     * pour Google).
+     */
+    private static function local_business() {
+        $props = Graphin_Identity::schema_properties();
+        if ( empty( $props['address'] ) ) return null;
+        $out = array_merge( array(
             '@context' => 'https://schema.org',
             '@type'    => 'LocalBusiness',
-            'name'     => $opts['org_name'] ?: get_bloginfo( 'name' ),
+            '@id'      => home_url( '/' ) . '#localbusiness',
+            'name'     => (string) graphin_identity_get( 'org_name' ),
             'url'      => home_url( '/' ),
-            'address'  => $opts['org_address'],
-            'telephone'=> $opts['org_phone'] ?? '',
-        );
+        ), $props );
+        $logo = Graphin_Identity::logo_url();
+        if ( '' !== $logo ) $out['image'] = $logo;
+        return $out;
     }
 }

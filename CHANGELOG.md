@@ -4,6 +4,17 @@ Chaque nouvelle version s'ajoute en haut de ce fichier. Pour publier :
 changer le numéro dans l'en-tête du fichier principal (Version: et la constante),
 ajouter une entrée ici, puis Commit et Push dans GitHub Desktop.
 
+## 0.2.25 (2026-11-23)
+
+Coordonnées lues dans la fiche d'identité commune aux extensions Graph'in (Réglages > Identité du site), comme SEO Bridge et Cookies. Cas de départ : un site client, où le LocalBusiness de l'accueil avait une adresse en texte.
+- La bibliothèque `includes/graphin-identity/` (1.0.0, copie identique à celles de SEO Bridge 0.8 et de Cookies 1.1) est embarquée. Quand plusieurs extensions Graph'in sont actives, une seule copie est chargée.
+- LocalBusiness de l'accueil : adresse en `PostalAddress` (rue, code postal, ville, pays) au lieu d'une ligne de texte, téléphone au format international, plus e-mail, raison sociale, SIRET, TVA et logo (`image`) quand la fiche les connaît, `@id` en `/#localbusiness`.
+- Nouvelle case « LocalBusiness » dans les réglages. Elle garde le comportement d'avant : à la mise à jour, elle est cochée sur les sites où une adresse était saisie dans Agent-Ready, décochée ailleurs. Sans adresse dans la fiche, rien n'est publié.
+- Organization (publiée seulement si aucune autre extension n'en produit) : nom et logo de la fiche, plus raison sociale, SIRET, TVA, adresse, téléphone, e-mail et profils `sameAs` quand ils sont connus.
+- WebMCP : nom, téléphone et adresse viennent de la fiche.
+- Réglages : les champs Nom, Logo, Adresse et Téléphone sont remplacés par le résumé de la fiche (le même tableau que dans SEO Bridge), avec l'origine de chaque valeur et le bouton pour la modifier. Leurs anciennes valeurs sont reprises une fois dans la fiche, sans écraser une saisie existante. L'adresse est découpée en rue, code postal, ville et pays, et n'est reprise que si la fiche n'a encore aucune partie d'adresse saisie. Les anciennes valeurs restent en base pour un retour à la 0.2.24.
+- Site sans fiche (Agent-Ready seul) : la fiche est créée à la mise à jour et une fouille du site (mentions légales, contact) est programmée par le cron de WordPress, comme à l'installation de SEO Bridge ou de Cookies.
+
 ## 0.2.24 (2026-11-10)
 
 - Sitemap WordPress aligné sur robots.txt : une URL interdite à Googlebot sort du sitemap natif (`wp-sitemap.xml`). Cas de départ : graph-in.fr, où `Disallow: /category/` contredisait le sitemap des catégories, signalé en orange par la console. robots.txt reste maître, le sitemap le suit.
