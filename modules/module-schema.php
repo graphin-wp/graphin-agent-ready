@@ -1,6 +1,6 @@
 <?php
 /**
- * Module Schema.org — V1.2
+ * Module Schema.org (V1.2)
  *
  * Évolution majeure : détection RUNTIME des JSON-LD déjà émis par d'autres plugins.
  *
@@ -8,7 +8,7 @@
  *   1. On hook get_header (très tôt) pour démarrer un buffer de sortie
  *   2. On hook wp_head priorité 9999 (juste avant </head>) pour finaliser
  *   3. On parse le HTML capturé pour extraire les @type JSON-LD déjà présents
- *   4. On n'injecte QUE les types absents — agnostique du plugin SEO source
+ *   4. On n'injecte QUE les types absents, agnostique du plugin SEO source
  *
  * Cette approche fonctionne avec : Yoast, Rank Math, AIOSEO, Schema Pro, SEOPress,
  * Slim SEO, schémas en dur dans le thème, ou n'importe quel plugin futur.
@@ -62,7 +62,7 @@ class Graphin_AR_Module_Schema {
 
         $blocks = array();
 
-        // 1. Organization — site-wide
+        // 1. Organization : site-wide
         if ( ! $complement || ! self::type_exists( 'Organization', $existing ) ) {
             $org = self::organization();
             if ( $org ) $blocks[] = $org;
@@ -97,7 +97,8 @@ class Graphin_AR_Module_Schema {
 
                     // FAQPage : ajout systématique si détecté ET non déjà présent
                     // (la plupart des plugins SEO ne le font que sur leurs propres blocs FAQ)
-                    if ( ! empty( $data['faq'] ) && ! self::type_exists( 'FAQPage', $existing ) ) {
+                    if ( ! empty( $data['faq'] ) && ! self::type_exists( 'FAQPage', $existing )
+                         && ! self::content_has_faqpage( $post->post_content ) ) {
                         $blocks[] = self::faqpage( $data['faq'] );
                     }
                 }
@@ -196,6 +197,27 @@ class Graphin_AR_Module_Schema {
               || substr( $found_lc, -strlen( '/' . $needle_lc ) ) === '/' . $needle_lc ) {
                 return true;
             }
+        }
+        return false;
+    }
+
+    /**
+     * FAQPage déjà posé dans le contenu (V0.2.26). L'en-tête lu par output()
+     * ne le montre pas : JSON-LD écrit à la main dans la page (bloc de code
+     * Enfold, stocké tel quel) ou accordéon Enfold avec son balisage FAQ.
+     */
+    private static function content_has_faqpage( $content ) {
+        if ( self::type_exists( 'FAQPage', self::extract_types_from_html( $content ) ) ) {
+            return true;
+        }
+        // Enfold n'écrit son balisage FAQ que si son option « markup » est active.
+        if ( function_exists( 'avia_get_option' ) && 'inactive' === avia_get_option( 'markup' ) ) {
+            return false;
+        }
+        preg_match_all( '/' . get_shortcode_regex( array( 'av_toggle_container' ) ) . '/', $content, $containers, PREG_SET_ORDER );
+        foreach ( $containers as $container ) {
+            $atts = shortcode_parse_atts( $container[3] );
+            if ( ! empty( $atts['faq_markup'] ) ) return true;
         }
         return false;
     }
