@@ -102,7 +102,7 @@ class Graphin_AR_Semantic_Extractor {
 
         $items = array();
         foreach ( $query->posts as $p ) {
-            // V1.1 : double sécurité — re-filtrer côté code
+            // V1.1 : double sécurité, re-filtrer côté code
             if ( ! empty( $p->post_password ) ) continue;
             if ( self::is_noindex( $p ) ) continue;
             if ( apply_filters( 'graphin_ar_skip_post', false, $p ) ) continue;
@@ -268,13 +268,14 @@ class Graphin_AR_Semantic_Extractor {
     }
 
     /**
-     * Détecte une FAQ dans le contenu : blocs Gutenberg connus, ou pattern Q: / R:.
+     * Détecte une FAQ dans le contenu : bloc FAQ de Yoast, accordéons Enfold
+     * (V0.2.26), ou titre H3/H4 en « ? » suivi d'un paragraphe.
      */
     private static function extract_faq( $post ) {
         $faq = array();
         $content = $post->post_content;
 
-        // Blocs Gutenberg core/details ou yoast/faq-block
+        // Bloc FAQ de Yoast
         if ( has_block( 'yoast/faq-block', $content ) ) {
             $blocks = parse_blocks( $content );
             foreach ( $blocks as $block ) {
@@ -289,6 +290,11 @@ class Graphin_AR_Semantic_Extractor {
             }
         }
 
+        // Accordéons Enfold (V0.2.26)
+        if ( empty( $faq ) ) {
+            $faq = self::enfold_toggles_faq( $content );
+        }
+
         // Pattern simple : H3 question + paragraphe réponse
         if ( empty( $faq ) ) {
             if ( preg_match_all( '#<h[34][^>]*>([^<]+\?)</h[34]>\s*<p[^>]*>(.*?)</p>#is', $content, $m ) ) {
@@ -301,6 +307,29 @@ class Graphin_AR_Semantic_Extractor {
             }
         }
 
+        return $faq;
+    }
+
+    /**
+     * Questions-réponses des accordéons Enfold (V0.2.26) : chaque [av_toggle]
+     * dont le titre finit par « ? ». Les autres (« Programme », « Tarifs »)
+     * ne sont pas des questions et restent hors de la FAQ.
+     */
+    private static function enfold_toggles_faq( $content ) {
+        $faq = array();
+        preg_match_all( '/' . get_shortcode_regex( array( 'av_toggle' ) ) . '/', $content, $toggles, PREG_SET_ORDER );
+        foreach ( $toggles as $toggle ) {
+            $atts     = shortcode_parse_atts( $toggle[3] );
+            $question = self::clean_text( $atts['title'] ?? '' );
+            if ( '?' !== substr( $question, -1 ) ) continue;
+            $answer = Graphin_AR_Content_Cleaner::to_text( strip_shortcodes( $toggle[5] ) );
+            if ( '' !== $answer ) {
+                $faq[] = array(
+                    'question' => $question,
+                    'answer'   => $answer,
+                );
+            }
+        }
         return $faq;
     }
 

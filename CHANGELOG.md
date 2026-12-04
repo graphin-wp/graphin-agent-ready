@@ -4,6 +4,14 @@ Chaque nouvelle version s'ajoute en haut de ce fichier. Pour publier :
 changer le numéro dans l'en-tête du fichier principal (Version: et la constante),
 ajouter une entrée ici, puis Commit et Push dans GitHub Desktop.
 
+## 0.2.26 (2026-11-24)
+
+FAQ lue dans les accordéons Enfold. Cas de départ : la page Formations d'un site client, refaite en Enfold, a perdu son FAQPage. Il venait d'un titre de section Elementor (« Une formation sur-mesure ? »), pas d'une vraie FAQ, et il ne revient pas.
+- Avant : Agent-Ready ne trouvait une FAQ que dans le bloc FAQ de Yoast ou dans un titre H3/H4 en « ? » suivi d'un paragraphe. Une page Enfold range ses textes dans des shortcodes : aucune FAQ n'était vue.
+- Les accordéons Enfold (`[av_toggle]`) dont le titre finit par « ? » donnent maintenant les questions-réponses du FAQPage et de la variante Markdown. Un accordéon dont le titre n'est pas une question (« Programme », « Tarifs ») est ignoré.
+- Garde-fou contre les doublons : pas de FAQPage quand le contenu de la page en contient déjà un en JSON-LD (écrit à la main dans un bloc de code, comme sur La P'tite Diablotine), ou quand un accordéon a le balisage FAQ d'Enfold (`faq_markup` non vide, avec l'option « markup » d'Enfold active). Jusqu'ici, seul l'en-tête était contrôlé. Le garde-fou vaut aussi pour les FAQ Yoast et les titres H3/H4. Le mot « FAQPage » dans le texte d'un article ne bloque rien.
+- Délai : les données d'une page restent 12 h en cache. Le FAQPage apparaît au plus tard 12 h après la mise à jour, tout de suite si la page est enregistrée.
+
 ## 0.2.25 (2026-11-23)
 
 Coordonnées lues dans la fiche d'identité commune aux extensions Graph'in (Réglages > Identité du site), comme SEO Bridge et Cookies. Cas de départ : un site client, où le LocalBusiness de l'accueil avait une adresse en texte.
