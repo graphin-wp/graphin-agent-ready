@@ -3,23 +3,37 @@
  * Plugin Name: Graph'in Agent-Ready
  * Plugin URI:  https://graph-in.fr/
  * Description: Optimise un site WordPress pour les agents IA (Claude, ChatGPT, Perplexity, Cursor…). Génère DOM nettoyé, Markdown, llms.txt, Schema.org et endpoints MCP/WebMCP.
- * Version:     0.2.25
+ * Version:     0.2.26
  * Author:      Graph'in
  * License:     GPLv2 or later
  * Text Domain: graphin-agent-ready
+ * Update URI: https://github.com/graphin-wp/graphin-agent-ready
  */
 
 if ( ! defined( 'ABSPATH' ) ) {
     exit;
 }
 
-define( 'GRAPHIN_AR_VERSION', '0.2.25' );
+define( 'GRAPHIN_AR_VERSION', '0.2.26' );
 define( 'GRAPHIN_AR_PATH', plugin_dir_path( __FILE__ ) );
 define( 'GRAPHIN_AR_URL', plugin_dir_url( __FILE__ ) );
 define( 'GRAPHIN_AR_REST_NS', 'graphin/v1' );
 
+require_once GRAPHIN_AR_PATH . 'includes/class-graphin-gh-updater.php';
+
+Graphin_GH_Updater_V1::boot( array(
+    'repo'         => 'graphin-wp/graphin-agent-ready',
+    'slug'         => 'graphin-agent-ready',
+    'basename'     => 'graphin-agent-ready/graphin-agent-ready.php',
+    'version'      => GRAPHIN_AR_VERSION,
+    'name'         => "Graph'in Agent-Ready",
+    'description'  => "Optimise un site WordPress pour les agents IA : DOM nettoyé, Markdown, llms.txt, Schema.org, MCP.",
+    'requires_php' => '7.4',
+    'requires_wp'  => '5.7',
+) );
+
 /*
- * Fiche d'identité du site commune aux extensions Graph'in (V0.2.25) : nom,
+ * Fiche d'identité du site commune aux extensions Graph'in (V0.2.26) : nom,
  * logo, adresse et téléphone viennent de Réglages > Identité du site. Les
  * anciens champs d'Agent-Ready y sont repris une fois (graphin_ar_legacy_identity).
  */
@@ -166,7 +180,7 @@ function graphin_ar_get_options() {
         'enable_webmcp'    => 1,
         // Anti-conflit Yoast / Rank Math
         'schema_complement_mode' => 1,
-        // LocalBusiness sur l'accueil (V0.2.25)
+        // LocalBusiness sur l'accueil (V0.2.26)
         'local_business'   => 0,
         // Limites
         'llms_max_items'   => 50,
@@ -183,7 +197,7 @@ function graphin_ar_get_options() {
 }
 
 /**
- * Case LocalBusiness (V0.2.25) : jusqu'en 0.2.24, le LocalBusiness partait dès
+ * Case LocalBusiness (V0.2.26) : jusqu'en 0.2.24, le LocalBusiness partait dès
  * qu'une adresse était saisie dans Agent-Ready. La case prend cette valeur une
  * fois, à la mise à jour. Les anciens champs org_* restent en base pour un
  * retour à la 0.2.24.

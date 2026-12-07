@@ -4,6 +4,15 @@ Chaque nouvelle version s'ajoute en haut de ce fichier. Pour publier :
 changer le numéro dans l'en-tête du fichier principal (Version: et la constante),
 ajouter une entrée ici, puis Commit et Push dans GitHub Desktop.
 
+## 0.2.26 (2026-12-07)
+
+Mises à jour automatiques depuis les releases GitHub.
+
+- Nouvelle classe `includes/class-graphin-gh-updater.php`, la même que dans Graph'in Code, Object Cache, Mailer et WP Agent : l'extension propose ses nouvelles versions à WordPress, vérifie l'empreinte SHA-256 du zip avant de l'installer, et l'installe seule 24 h après la publication de la release.
+- Arrêt des installations automatiques : `define( 'GRAPHIN_AUTOUPDATE', false );` dans `wp-config.php`, ou le filtre `graphin_updater_auto`. Le bouton manuel reste disponible.
+- Aucun changement des modules (llms.txt, Markdown, Schema.org, MCP).
+- Tests : `php tests/test-updater.php` (sans WordPress).
+
 ## 0.2.25 (2026-11-23)
 
 Coordonnées lues dans la fiche d'identité commune aux extensions Graph'in (Réglages > Identité du site), comme SEO Bridge et Cookies. Cas de départ : un site client, où le LocalBusiness de l'accueil avait une adresse en texte.
